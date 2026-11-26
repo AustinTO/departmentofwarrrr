@@ -98,3 +98,14 @@ describe('ProcurementSystem', () => {
         expect(system.claimEmergencyMultiball()).toBe(false);
     });
 });
+
+it('practice cannot authorize or alter campaign balances', () => {
+    currentRun.reset();
+    const system = new ProcurementSystem('audit_chamber', true);
+    system.recordSkillShot();
+    expect(system.state.value).toBeGreaterThan(0);
+    expect(system.authorize().authorized).toBe(false);
+    expect(currentRun.taxpayerBurn).toBe(0);
+    expect(currentRun.contractorProfit).toBe(0);
+    expect(currentRun.productionQueue).toHaveLength(0);
+});

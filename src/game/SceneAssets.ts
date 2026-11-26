@@ -188,12 +188,13 @@ const packs = {
 } as const;
 export type AssetPack = keyof typeof packs;
 export function loadSceneAssets(scene: Phaser.Scene, pack: AssetPack) {
-    for (const [key, url] of packs[pack]) if (!scene.textures.exists(key)) scene.load.image(key, url);
+    let queued = false;
+    for (const [key, url] of packs[pack]) if (!scene.textures.exists(key)) { scene.load.image(key, url); queued = true; }
     const sheets = pack === 'combat' ? [SHEETS.friendlyCourier, SHEETS.explosion, SHEETS.weaponIcons, SHEETS.threatHeavy, SHEETS.threatScout] : pack === 'mansion' ? [SHEETS.mansionEstates, SHEETS.mansionInfra] : [];
-    for (const sheet of sheets) if (!scene.textures.exists(sheet.key)) scene.load.spritesheet(sheet.key, sheet.path, { frameWidth: sheet.frameWidth, frameHeight: sheet.frameHeight });
+    for (const sheet of sheets) if (!scene.textures.exists(sheet.key)) { scene.load.spritesheet(sheet.key, sheet.path, { frameWidth: sheet.frameWidth, frameHeight: sheet.frameHeight }); queued = true; }
     const sounds = pack === 'combat' ? ['interceptor_fire','threat_explode','base_hit','combat_music'] : ['title','readiness','mansion','doctrine'].includes(pack) ? ['menu_music'] : [];
-    for (const key of sounds) if (!scene.cache.audio.exists(key)) scene.load.audio(key, 'assets/audio/' + key + '.mp3');
-    if (pack !== 'title' && scene.load.list.size > 0) {
+    for (const key of sounds) if (!scene.cache.audio.exists(key)) { scene.load.audio(key, 'assets/audio/' + key + '.mp3'); queued = true; }
+    if (pack !== 'title' && queued) {
         const label = scene.add.text(scene.scale.width / 2, scene.scale.height / 2, 'OPENING CLASSIFIED FILES…', { fontSize: '34px', color: '#e6c875', fontStyle: 'bold' }).setOrigin(0.5);
         scene.load.once('complete', () => label.destroy());
     }

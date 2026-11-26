@@ -51,6 +51,9 @@ export class Procurement3DGame {
   private mode?: HearingMode;
   private modeUntil = 0;
   private completedModes = new Set<HearingMode>();
+  private successfulModes = new Set<HearingMode>();
+  private modeQueue: { mode: HearingMode; seconds: number }[] = [];
+  private modeHits = 0;
   private lastPortal?: string;
   private wizardActivated = false;
   private recessGranted = false;
@@ -83,7 +86,7 @@ export class Procurement3DGame {
             </header>
             <div class="table-viewport" aria-label="Touch lower left or right playfield to flip. Drag the plunger down to launch."><div class="table-caption"><span>● LIVE HEARING</span><span data-readout="objective">LIGHT SUPPLEMENTAL RAMP</span></div><div class="load-message">Opening the hearing…</div><output class="debug-readout" hidden></output><span class="plunger-hint" aria-hidden="true">PULL ↓</span><div class="touch-hints" aria-hidden="true"><span>TOUCH TO FLIP</span><span>TOUCH TO FLIP</span></div></div>
             <footer class="machine-footer"><div class="mission-strip"><span class="mission-light"></span><p data-readout="status">Pull the plunger down. Touch either lower side to flip.</p><span data-readout="combo">×1</span></div>
-              <div class="bottom-line"><button data-action="discard">Discard draft &amp; exit</button><button data-action="authorize">Authorize ↗</button></div>
+              <div class="bottom-line"><button data-action="discard">Discard draft &amp; exit</button><button data-action="launch" aria-label="Launch pinball">Launch</button><button data-action="authorize">Authorize ↗</button></div>
             </footer><div class="machine-dialog" hidden></div>
           </div>`;
     if (options.practice) {
@@ -158,6 +161,7 @@ export class Procurement3DGame {
   private bindInput() {
     const signal = this.abort.signal;
     this.root.querySelector('[data-action="board"]')!.addEventListener("click", () => this.toggleBoardMenu(), { signal });
+    this.root.querySelector('[data-action="launch"]')!.addEventListener('click', () => { this.unlockAudio(); this.charge = .7; this.launch(); }, { signal });
     this.root.querySelector('[data-action="discard"]')!.addEventListener("click", () => this.confirmDiscard(), { signal });
     this.root.addEventListener(
       "pointerdown",
@@ -289,7 +293,7 @@ export class Procurement3DGame {
     this.root.dataset.board = this.selectedBoard;
   }
   private ruleLabel(id: PinballBoardId) {
-    return id === "audit_chamber" ? "Audit finds markup every 2 hits (×3 cap)" : id === "supplemental_stadium" ? "Stadium markup every 4 hits (×5 cap)" : "Markup every 3 hits (×4 cap)";
+    return id === "audit_chamber" ? "High-risk audits: triple penalties, markup every 2 hits" : id === "supplemental_stadium" ? "Emergency bumper starts multiball, markup every 4 hits" : "Lock both war chests for multiball; emergency ball save";
   }
   private toggleBoardMenu() {
     const menu = this.root.querySelector<HTMLElement>(".board-menu")!;
@@ -336,6 +340,7 @@ export class Procurement3DGame {
       this.physics = nextPhysics;
       this.view = nextView;
       this.layout = layout;
+      this.resize();
       previousPhysics.dispose();
       this.renderer.renderLists.dispose();
       previousView.dispose();
@@ -381,7 +386,7 @@ export class Procurement3DGame {
     );
   }
   private launch() {
-    if (this.paused || this.authorized || this.switchingBoard) return;
+    if (this.paused || this.authorized || this.switchingBoard || this.balls <= 0 || this.physics?.state !== 'ready') return;
     this.lockBoardSelection();
     this.physics?.launch(Math.max(0.35, this.charge));
     this.charge = 0;
@@ -495,13 +500,47 @@ export class Procurement3DGame {
   }
 
   private activateMode(mode: HearingMode, seconds: number) {
-    if (this.mode === mode || this.completedModes.has(mode) || this.mode === 'wizard') return;
+    if (this.mode === mode || this.completedModes.has(mode) || this.modeQueue.some(next => next.mode === mode)) return;
+    if (this.mode && this.elapsed < this.modeUntil && mode !== 'multiball' && mode !== 'wizard') {
+      this.modeQueue.push({ mode, seconds });
+      return;
+    }
     this.completedModes.add(mode);
     this.mode = mode;
+    this.modeHits = 0;
     this.modeUntil = this.elapsed + seconds;
     this.say(modeNames[mode] + " • MODE ACTIVE");
     this.tone(980, 0.22);
     pulseHaptic(24);
+  }
+  private modeGoal(mode: HearingMode) {
+    return mode === 'no-bid' || mode === 'audit' || mode === 'revolving-door' ? 2 : mode === 'printer' || mode === 'recess' ? 4 : mode === 'multiball' ? 7 : 10;
+  }
+  private finishMode(success: boolean) {
+    const mode = this.mode;
+    if (!mode) return;
+    this.mode = undefined;
+    if (success) {
+      this.successfulModes.add(mode);
+      const jackpot = this.contract.applyBumper({ id: 'mode-jackpot-' + mode, x: 0, y: 0, radius: 0, label: modeNames[mode] + ' JACKPOT', value: mode === 'wizard' ? 60e9 : 15e9, delay: .1, color: 0xd7ae58, weapon: weaponForShot('cost-overrun'), quantity: 0, outcome: 'inflate', badgeFrame: 0 });
+      this.say(modeNames[mode] + ' COMPLETE • ' + this.contract.formatBudget(jackpot.scaledValue));
+      this.tone(1200, .3);
+      pulseHaptic(45);
+    }
+    if (!this.wizardActivated && this.successfulModes.size >= 3 && this.physics?.state === 'playing') {
+      this.wizardActivated = true;
+      this.activateMode('wizard', 35);
+      this.physics.startMultiball(3);
+      return;
+    }
+    const next = this.modeQueue.shift();
+    if (next) this.activateMode(next.mode, next.seconds);
+  }
+  private countModeShot(id: string, ramp: boolean, value: number) {
+    if (!this.mode || value <= 0 || this.elapsed >= this.modeUntil) return;
+    const mode = this.mode;
+    const qualifies = mode === 'no-bid' ? ramp : mode === 'audit' ? id === 'black-budget' : mode === 'revolving-door' ? id === 'contract-award' : mode === 'multiball' ? (this.physics?.activeBallCount ?? 0) > 1 : true;
+    if (qualifies && ++this.modeHits >= this.modeGoal(mode)) this.finishMode(true);
   }
   private processEvents() {
     for (const e of this.physics!.drainEvents()) {
@@ -582,8 +621,7 @@ export class Procurement3DGame {
         }
         if (e.id === "war-chest-left" || e.id === "war-chest-right") {
           this.warChests.add(e.id);
-          if (this.warChests.size === 2 && !this.completedModes.has("multiball")) {
-            this.physics!.startMultiball(3);
+          if (this.warChests.size === 2 && !this.completedModes.has("multiball") && this.physics!.startMultiball(3) > 1) {
             this.activateMode("multiball", 30);
           }
           value = 3e9;
@@ -620,7 +658,8 @@ export class Procurement3DGame {
           delay = 0.3;
         }
         if (e.id === "audit") {
-          value = -1e9;
+          value = this.selectedBoard === "audit_chamber" ? -3e9 : -1e9;
+          if (this.mode === "audit") this.finishMode(false);
           label = "AUDIT — EFFICIENCY DETECTED";
           delay = -0.1;
         }
@@ -671,15 +710,9 @@ export class Procurement3DGame {
           badgeFrame: 0,
         });
         if (this.contract.claimEmergencyMultiball()) {
-          if (!this.completedModes.has("multiball")) {
-            this.physics!.startMultiball(3);
+          if (this.selectedBoard === "supplemental_stadium" && !this.completedModes.has("multiball") && this.physics!.startMultiball(3) > 1) {
             this.activateMode("multiball", 30);
-          }
-        }
-        if (!this.wizardActivated && this.completedModes.size >= 5) {
-          this.wizardActivated = true;
-          this.activateMode('wizard', 35);
-          this.physics!.startMultiball(3);
+          } else this.physics!.extendBallSave(8);
         }
         this.lockBoardSelection();
         this.say(
@@ -689,13 +722,14 @@ export class Procurement3DGame {
           e.type === "ramp" ? 880 : e.id.startsWith("target") ? 640 : 460,
           0.09,
         );
+        this.countModeShot(e.id, e.type === "ramp", value);
       }
     }
   }
   private refresh() {
     const mode = this.mode && this.elapsed < this.modeUntil ? this.mode : undefined;
     const live = this.physics?.activeBallCount ?? 0;
-    this.readout("mode").textContent = mode ? `${modeNames[mode]} • ${Math.ceil(this.modeUntil - this.elapsed)}s • ${live} IN PLAY` : "AWARD: BLOCK II • RAMP: HYDRA • CLASSIFIED: RAILGUN • SPINNER: SEEKER";
+    this.readout("mode").textContent = mode ? `${modeNames[mode]} • ${this.modeHits}/${this.modeGoal(mode)} • ${Math.ceil(this.modeUntil - this.elapsed)}s • ${live} BALL${live === 1 ? "" : "S"}` : "AWARD: BLOCK II • RAMP: HYDRA • CLASSIFIED: RAILGUN • SPINNER: SEEKER";
     this.view?.setModeLighting(mode ?? "", new Set([...this.warChests, ...this.dropBank]));
     const timer = this.readout('timer') as HTMLElement;
     const deadline = this.options.maxActiveSeconds;
@@ -722,8 +756,9 @@ export class Procurement3DGame {
     this.readout("preview").textContent = this.options.practice ? `Practice score • ${units} virtual units • no campaign settlement` : `Draft: ${types} (${units} total) • cost ${this.contract.formatBudget(this.contract.state.value)} • profit ${this.contract.formatBudget(profit)} • FY ${eta} • Active Operation`;
     this.readout("combo").textContent = `×${this.contract.comboMultiplier()}`;
     this.readout("objective").textContent =
-      this.warChests.size === 2
-        ? "WAR CHEST MULTIBALL QUALIFIED"
+      this.physics?.activeBallCount && this.physics.activeBallCount > 1
+        ? "MULTIBALL • KEEP ALL BALLS LIVE"
+        : this.warChests.size === 1 ? "WAR CHEST 1/2 • SHOOT THE OTHER"
         : this.dropBank.size === 3
           ? "NO-BID CONTRACT RAMP LIT"
           : this.qualifiedContracts > 0
@@ -744,6 +779,7 @@ export class Procurement3DGame {
     (
       this.root.querySelector('[data-action="authorize"]') as HTMLButtonElement
     ).disabled = (!this.options.practice && this.contract.state.value <= 0) || this.authorized;
+    (this.root.querySelector('[data-action="launch"]') as HTMLButtonElement).disabled = this.physics?.state !== "ready" || this.paused || this.authorized || this.balls <= 0 || this.switchingBoard;
   }
   private unlockAudio() {
     if (!this.audio && !this.muted) {
@@ -785,7 +821,7 @@ export class Procurement3DGame {
         this.closeTimedHearing();
       }
       if (this.balls > 0) {
-        if (this.mode && this.elapsed >= this.modeUntil) this.mode = undefined;
+        if (this.mode && this.elapsed >= this.modeUntil) this.finishMode(false);
         if (this.elapsed > this.comboExpiry) this.contract.state.combo = 0;
         if (
           this.keys.has(" ") &&

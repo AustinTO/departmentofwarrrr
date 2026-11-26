@@ -50,7 +50,7 @@ export function weaponRangeLabel(type: WeaponType): string {
 export function weaponDockSlots(weapons: WeaponType[], width: number, height: number) {
     const columns = Math.min(4, Math.max(1, weapons.length));
     const w = (width - 32) / columns;
-    const h = 140;
+    const h = 172;
     const rows = Math.ceil(weapons.length / columns);
     return weapons.map((type, i) => {
         const row = Math.floor(i / columns);

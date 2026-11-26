@@ -367,3 +367,13 @@
 .machine-header .scoreboard strong { color: var(--table-accent); }
 .hearing-mode { border-top: 1px solid #d7ae5838; background: #0c1a25; }
 .machine-footer .mission-light { background: var(--table-accent); box-shadow: 0 0 8px var(--table-accent); }
+
+.agency-line { min-height: 48px; height: auto; gap: 4px; letter-spacing: .5px; }
+.agency-line button { min-height: 44px; min-width: 44px; }
+.agency-line button[data-action="board"] { font-size: 10px; max-width: 100px; }
+.scoreboard span, .contract-preview, .board-rule { font-size: 10px; }
+.board-menu { top: 52px; }
+.board-menu button { min-height: 44px; font-size: 12px; }
+.bottom-line button[data-action="launch"] { min-width: 66px; color: #ffdfa0; border-color: #d7ae58; }
+.bottom-line button:disabled { opacity: .48; }
+@media (max-width: 360px) { .machine-header { padding-inline: 8px; } .agency-line > span:nth-child(2) { font-size: 8px; letter-spacing: 0; } }

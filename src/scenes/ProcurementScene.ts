@@ -73,7 +73,7 @@ export class ProcurementScene extends Phaser.Scene {
         .text(540, 830, "RETRY", { fontSize: "32px", color: "#71dac4" })
         .setOrigin(0.5)
         .setInteractive()
-        .on("pointerdown", () => this.scene.restart());
+        .on("pointerdown", () => this.scene.restart({ practice: this.practice }));
       this.add
         .text(540, 920, (this.practice ? "RETURN TO TITLE" : isDailyActive() ? "FINALIZE DAILY DOSSIER" : "RETURN TO MCLEAN"), {
           fontSize: "28px",

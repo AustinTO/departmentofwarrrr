@@ -22,39 +22,39 @@ export class SettingsPanel {
             .setInteractive();
         this.root.add(dim);
 
-        const panel = scene.add.rectangle(width / 2, height / 2, 920, 1060, 0x132433, 0.98)
+        const panel = scene.add.rectangle(width / 2, height / 2, 920, 1230, 0x132433, 0.98)
             .setStrokeStyle(5, 0x5de6ff);
         this.root.add(panel);
 
-        this.root.add(scene.add.text(width / 2, height / 2 - 440, 'SETTINGS', {
+        this.root.add(scene.add.text(width / 2, height / 2 - 535, 'SETTINGS', {
             fontSize: '56px', color: '#ffffff', fontStyle: 'bold', stroke: '#000000', strokeThickness: 6
         }).setOrigin(0.5));
 
-        this.root.add(scene.add.text(width / 2, height / 2 - 365, 'DEFENSE BUDGET FOR YOUR EARS', {
+        this.root.add(scene.add.text(width / 2, height / 2 - 460, 'DEFENSE BUDGET FOR YOUR EARS', {
             fontSize: '22px', color: '#9bcbd4', fontStyle: 'bold'
         }).setOrigin(0.5));
 
-        this.buildSlider(scene, width / 2, height / 2 - 240, 'MUSIC', gameSettings.musicVolume, (v) => {
+        this.buildSlider(scene, width / 2, height / 2 - 335, 'MUSIC', gameSettings.musicVolume, (v) => {
             gameSettings.setMusicVolume(v);
             audioManager.applyVolumes();
         });
 
-        this.buildSlider(scene, width / 2, height / 2 - 65, 'SOUND EFFECTS', gameSettings.sfxVolume, (v) => {
+        this.buildSlider(scene, width / 2, height / 2 - 160, 'SOUND EFFECTS', gameSettings.sfxVolume, (v) => {
             gameSettings.setSfxVolume(v);
             audioManager.applyVolumes();
         });
 
-        (['holdFire', 'haptics', 'reducedMotion'] as const).forEach((key, i) => {
-            const y = height / 2 + 100 + i * 105;
+        (['holdFire', 'haptics', 'reducedMotion', 'leftHanded'] as const).forEach((key, i) => {
+            const y = height / 2 + 5 + i * 105;
             const button = scene.add.rectangle(width / 2, y, 740, 92, 0x243947).setStrokeStyle(3, 0x6ddbd0).setInteractive();
-            const labels = { holdFire: 'HOLD TO FIRE', haptics: 'HAPTICS', reducedMotion: 'REDUCED MOTION' };
+            const labels = { holdFire: 'HOLD TO FIRE', haptics: 'HAPTICS', reducedMotion: 'REDUCED MOTION', leftHanded: 'LEFT-HAND DOCK (NEXT WAVE)' };
             const label = scene.add.text(width / 2, y, '', { fontSize: '32px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5);
             const refresh = () => label.setText(labels[key] + ': ' + (arcadePreferences[key] ? 'ON' : 'OFF'));
             refresh();
             button.on('pointerdown', () => { setArcadePreference(key, !arcadePreferences[key]); refresh(); });
             this.root.add([button, label]);
         });
-        const close = scene.add.rectangle(width / 2, height / 2 + 435, 360, 90, 0x126a87)
+        const close = scene.add.rectangle(width / 2, height / 2 + 520, 360, 90, 0x126a87)
             .setStrokeStyle(3, 0x7df4ff)
             .setInteractive({ useHandCursor: true })
             .on('pointerdown', () => {
@@ -62,7 +62,7 @@ export class SettingsPanel {
                 options.onClose();
             });
         this.root.add(close);
-        this.root.add(scene.add.text(width / 2, height / 2 + 435, 'DONE', {
+        this.root.add(scene.add.text(width / 2, height / 2 + 520, 'DONE', {
             fontSize: '36px', color: '#ffffff', fontStyle: 'bold'
         }).setOrigin(0.5));
     }

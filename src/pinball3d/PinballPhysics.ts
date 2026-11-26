@@ -22,7 +22,7 @@ export function worldPoint(p: Point) {
   return new Vector3(...p).applyQuaternion(tilt);
 }
 
-type BallTrack = { body: RAPIER.RigidBody; collider: number; cooldown: Map<string, number>; rampArmed: boolean; lastMotionAt: number; teleportLockedUntil: number; launchedAt: number };
+type BallTrack = { body: RAPIER.RigidBody; collider: number; cooldown: Map<string, number>; rampArmed: boolean; lastMotionAt: number; teleportLockedUntil: number; launchedAt: number; chestRelease?: { at: number; exit: Point; velocity: Point } };
 export class PinballPhysics {
   readonly world: RAPIER.World;
   private tracks: BallTrack[] = [];
@@ -40,6 +40,7 @@ export class PinballPhysics {
   private events: PhysicsEvent[] = [];
   private time = 0;
   private extraSaveUntil = -Infinity;
+  private capturedChests = new Set<string>();
   private unstuckSide = -1;
   state: "ready" | "playing" | "drained" = "ready";
   private constructor(readonly layout: BoardLayout = APPROPRIATIONS_LAYOUT) {
@@ -190,6 +191,7 @@ export class PinballPhysics {
     this.ball.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.state = "playing";
     this.tracks[0].rampArmed = false;
+    this.tracks[0].chestRelease = undefined;
     this.tracks[0].lastMotionAt = this.time;
   }
   reset() {
@@ -244,7 +246,7 @@ export class PinballPhysics {
     this.queue.drainCollisionEvents((a, b, started) => {
       if (!started || this.state !== "playing") return;
       const track = this.tracks.find(t => t.collider === a || t.collider === b);
-      if (!track) return;
+      if (!track || track.chestRelease) return;
       const body = track.body;
       const part = this.colliderIds.get(a) ?? this.colliderIds.get(b);
       if (!part || !["bumper", "target", "sensor", "sling"].includes(part.role)) return;
@@ -278,6 +280,18 @@ export class PinballPhysics {
         return;
       }
       if ((track.cooldown.get(part.id) ?? -1) > this.time) return;
+      if (part.id.startsWith('war-chest-') && !this.capturedChests.has(part.id)) {
+        const chest = this.layout.featureTargets.find(feature => feature.id === part.id)!;
+        this.capturedChests.add(part.id);
+        track.cooldown.set(part.id, this.time + 1.25);
+        body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        body.setTranslation(worldPoint([chest.x, 0.078, chest.z]), true);
+        body.setBodyType(RAPIER.RigidBodyType.Fixed, true);
+        track.chestRelease = { at: this.time + .55, exit: [chest.x + (chest.x < 0 ? .065 : -.065), .055, chest.z - .065], velocity: [chest.x < 0 ? .32 : -.32, .08, -1.5] };
+        this.events.push({ type: 'hit', id: part.id });
+        return;
+      }
       track.cooldown.set(part.id, this.time + 0.16);
       this.events.push({ type: "hit", id: part.id });
       if (part.role === "bumper" || part.role === "sling") {
@@ -299,6 +313,15 @@ export class PinballPhysics {
     if (this.state !== "playing") return;
     for (const track of [...this.tracks]) {
       const body = track.body;
+      if (track.chestRelease) {
+        if (this.time < track.chestRelease.at) continue;
+        const release = track.chestRelease;
+        track.chestRelease = undefined;
+        body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+        body.setTranslation(worldPoint(release.exit), true);
+        body.setLinvel(worldPoint(release.velocity), true);
+        track.lastMotionAt = this.time;
+      }
       const p = this.positionOf(body);
       for (const feature of this.layout.featureTargets) {
         if (feature.kind !== "drop") continue;

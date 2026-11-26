@@ -993,14 +993,16 @@ export class TableView {
   dispose() {
     this.disposed = true;
     const materials = new Set<THREE.Material>(),
-      textures = new Set<THREE.Texture>();
+      textures = new Set<THREE.Texture>(),
+      geometries = new Set<THREE.BufferGeometry>();
     this.scene.traverse((o) => {
       if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) {
-        o.geometry.dispose();
+        geometries.add(o.geometry);
         for (const m of Array.isArray(o.material) ? o.material : [o.material])
           materials.add(m);
-      }
+      } else if (o instanceof THREE.Sprite) materials.add(o.material);
     });
+    for (const g of geometries) g.dispose();
     for (const m of materials) {
       const map = (m as THREE.MeshStandardMaterial).map;
       if (map) textures.add(map);

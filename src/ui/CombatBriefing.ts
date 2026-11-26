@@ -22,7 +22,7 @@ export class CombatBriefing {
         const lessons = [
             ['01  DEFEND', 'Tap the battlefield to fire. Intercept hostiles before they reach your base.'],
             ['02  IDENTIFY', 'GREEN contacts are allies. Let them pass or face a friendly-fire hearing.'],
-            ['03  SWITCH WEAPONS', 'Use the armory wheel (or Q / E). Check ammo, range and cost per shot.'],
+            ['03  SWITCH WEAPONS', 'Tap a fixed armory tile (or Q / E). Check ammo and the selected weapon’s cost. Hold to fire compatible weapons.'],
             ['04  SURVIVE 60 SECONDS', 'Keep readiness high. Ending the year early costs 20 grade points and the bonus.'],
             ['05  CASH IN', 'After combat, transfer supplies, play procurement pinball and grow the estate.']
         ];
