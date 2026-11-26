@@ -17,12 +17,13 @@ import { abandonDaily, isDailyActive, recordDailyCombat } from '../game/DailySes
 import { SHEETS } from '../game/Sprites';
 import { hostileThreatsNear, pickDistinctTargets, steerSeeker } from '../game/SeekingProjectiles';
 import type { SeekerShotData } from '../game/SeekingProjectiles';
-import { adjacentWeapon, weaponAmmoLabel, weaponRangeLabel, weaponWheelSlots } from '../game/WeaponWheel';
+import { adjacentWeapon, weaponAmmoLabel, weaponRangeLabel, weaponDockSlots } from '../game/WeaponWheel';
+import { arcadePreferences, pulseHaptic } from '../managers/ArcadePreferences';
 import { isTargetInWeaponRange } from '../game/config';
 
 interface WeaponWheelVisual {
-    button: Phaser.GameObjects.Arc;
-    ring: Phaser.GameObjects.Arc;
+    button: Phaser.GameObjects.Rectangle;
+    ring: Phaser.GameObjects.Rectangle;
     icon: Phaser.GameObjects.Image;
     label: Phaser.GameObjects.Text;
     ammo: Phaser.GameObjects.Text;
@@ -50,9 +51,10 @@ export class CombatScene extends Phaser.Scene {
     private comboExpiresAt = 0;
     private weaponButtons = new Map<WeaponType, WeaponWheelVisual>();
     private weaponWheelBounds?: Phaser.Geom.Rectangle;
-    private weaponWheelCenter?: Phaser.GameObjects.Arc;
-    private weaponWheelTitle?: Phaser.GameObjects.Text;
-    private weaponWheelCenterPoint?: { x: number; y: number; radius: number };
+    private aimGuide?: Phaser.GameObjects.Graphics;
+    private reloadBar?: Phaser.GameObjects.Rectangle;
+    private heldAim?: Phaser.Input.Pointer;
+    private bossSpawned = false;
     private reloadText!: Phaser.GameObjects.Text;
     private scenario!: CombatScenario;
     private strikeIntegrity = 100;
@@ -88,6 +90,11 @@ export class CombatScene extends Phaser.Scene {
         const { width, height } = this.scale;
         this.combatSystem.reset();
         this.remainingTime = 60;
+        this.lastFired = -Infinity;
+        this.strikeIntegrity = 100;
+        this.weaponButtons.clear();
+        this.heldAim = undefined;
+        this.bossSpawned = false;
         this.isFinishingWave = false;
         this.combo = 0;
         this.comboExpiresAt = 0;
@@ -108,17 +115,19 @@ export class CombatScene extends Phaser.Scene {
         this.scenario = scenarioForFiscalYear(currentRun.currentFY, currentRun.campaignSeed);
 
         // Background
-        this.add.image(width / 2, height / 2, this.scenario.backgroundKey ?? 'combat_bg').setDisplaySize(width, height);
+        this.add.image(width / 2, height / 2, this.scenario.backgroundKey ?? 'combat_bg').setDisplaySize(width * 1.035, height * 1.035);
+        const scan = this.add.rectangle(width / 2, 480, width - 60, 5, 0x6ddbd0, 0.16).setDepth(1);
+        if (!arcadePreferences.reducedMotion) this.tweens.add({ targets: scan, y: height - 420, duration: 4800, repeat: -1, yoyo: true });
         this.add.rectangle(0, 0, width, height, 0x000000, 0.3).setOrigin(0); // Darken for readability
 
         audioManager.setScene(this);
         audioManager.playMusic('combat_music', true);
 
         // Player Base — painted scenario platform instead of graybox rectangles.
-        this.playerBase = this.add.image(width / 2, height - 150, this.scenario.baseKey)
+        this.playerBase = this.add.image(width / 2, height - 365, this.scenario.baseKey)
             .setDisplaySize(460, 230)
             .setDepth(3);
-        this.add.text(width / 2, height - 268, this.scenario.baseName, {
+        this.add.text(width / 2, height - 485, this.scenario.baseName, {
             fontSize: '19px', color: '#ffffff', fontStyle: 'bold', stroke: '#000000', strokeThickness: 5
         }).setOrigin(0.5).setDepth(4);
         this.physics.add.existing(this.playerBase, true);
@@ -187,9 +196,13 @@ export class CombatScene extends Phaser.Scene {
         this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
             this.handleInput(pointer);
         });
+        this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => { if (this.heldAim === pointer) this.heldAim = undefined; });
+        this.input.on('pointerupoutside', () => { this.heldAim = undefined; });
 
         // Weapon switching
         this.setupWeaponButtons(width, height);
+        this.aimGuide = this.add.graphics().setDepth(7);
+        this.reloadBar = this.add.rectangle(width / 2 - 155, 331, 310, 8, 0x6ddbd0).setOrigin(0, 0.5).setDepth(5);
         this.input.keyboard?.on('keydown-Q', () => this.cycleWeapon(-1));
         this.input.keyboard?.on('keydown-E', () => this.cycleWeapon(1));
         this.input.on('wheel', (_pointer: Phaser.Input.Pointer, _objects: Phaser.GameObjects.GameObject[], _deltaX: number, deltaY: number) => {
@@ -407,6 +420,15 @@ export class CombatScene extends Phaser.Scene {
         }
     }
 
+    private spawnFiscalBoss() {
+        const boss = this.createThreat({ ...THREAT_CONFIGS[ThreatType.LAWN_MOWER], speed: 45, radius: 70 }, this.scale.width / 2, 450);
+        boss.setData('bossHP', 5);
+        const bar = this.add.rectangle(-95, -145, 190, 14, 0xffd166).setOrigin(0, 0.5);
+        boss.add([this.add.text(0, -176, 'THE MEGAPROJECT', { fontSize: '30px', color: '#ffe5a0', fontStyle: 'bold', stroke: '#08131b', strokeThickness: 6 }).setOrigin(0.5), bar]);
+        boss.setData('bossBar', bar);
+        this.showFloatingLabel(this.scale.width / 2, 480, 'MEGAPROJECT INBOUND', '#ffd166');
+    }
+
     private createThreat(config: ThreatConfig, x?: number, y?: number) {
         const posX = x ?? this.randomBetween(100, this.scale.width - 100);
         const posY = y ?? -50;
@@ -488,6 +510,7 @@ export class CombatScene extends Phaser.Scene {
                 }
             });
         }
+        return container;
     }
 
     private resolveThreatVisual(config: ThreatConfig): { sheet?: string; texture: string; anim?: string } {
@@ -556,36 +579,18 @@ export class CombatScene extends Phaser.Scene {
         if (!weapons.includes(this.currentWeapon) && weapons[0]) {
             this.currentWeapon = weapons[0];
         }
-        const radius = Math.min(112, Math.max(78, width * 0.13));
-        const centerX = Math.max(radius + 64, width * 0.16);
-        const centerY = height - 270;
-        this.weaponWheelCenterPoint = { x: centerX, y: centerY, radius };
-        this.weaponWheelBounds = new Phaser.Geom.Rectangle(centerX - radius - 58, centerY - radius - 58, (radius + 58) * 2, (radius + 58) * 2);
-
-        this.add.circle(centerX, centerY, radius + 55, 0x04101a, 0.88).setDepth(8).setStrokeStyle(3, 0x24536e, 0.9);
-        this.weaponWheelCenter = this.add.circle(centerX, centerY, 59, 0x0b3042, 1).setDepth(10).setStrokeStyle(4, 0x7df4ff);
-        this.weaponWheelTitle = this.add.text(centerX, centerY - 12, 'ARMORY', {
-            fontSize: '17px', color: '#dff7ff', fontStyle: 'bold'
-        }).setOrigin(0.5).setDepth(11);
-        this.add.text(centerX, centerY + 13, 'Q / E  •  SCROLL', {
-            fontSize: '12px', color: '#8eb6ca', fontStyle: 'bold'
-        }).setOrigin(0.5).setDepth(11);
-
-        weaponWheelSlots(weapons, this.currentWeapon, centerX, centerY, radius).forEach(({ type, x, y }) => {
+        const dockHeight = 292;
+        this.weaponWheelBounds = new Phaser.Geom.Rectangle(0, height - dockHeight, width, dockHeight);
+        this.add.rectangle(width / 2, height - dockHeight / 2, width, dockHeight, 0x07141e, 0.97).setDepth(8).setStrokeStyle(3, 0x426575);
+        weaponDockSlots(weapons, width, height).forEach(({ type, x, y, width: w, height: h }) => {
             const config = WEAPON_CONFIGS[type];
-            const button = this.add.circle(x, y, 43, 0x333333, 0.96)
-                .setDepth(10)
-                .setStrokeStyle(3, 0x5c6770)
-                .setInteractive({ useHandCursor: true })
-                .on('pointerdown', () => this.setWeapon(type));
-            const ring = this.add.circle(x, y, 49, 0x000000, 0).setDepth(9).setStrokeStyle(0, 0x000000, 0);
-            const icon = this.add.image(x, y - 9, SHEETS.weaponIcons.key, config.iconFrame).setDisplaySize(39, 39).setDepth(11);
-            const label = this.add.text(x, y + 25, config.shortLabel, {
-                fontSize: '13px', color: '#ffffff', fontStyle: 'bold'
-            }).setOrigin(0.5).setDepth(11);
-            const ammo = this.add.text(x, y + 41, this.weaponWheelAmmoLabel(type), {
-                fontSize: '11px', color: '#b9d5e6'
-            }).setOrigin(0.5).setDepth(11);
+            const button = this.add.rectangle(x, y, w - 8, h - 8, 0x23343e, 1).setDepth(10)
+                .setStrokeStyle(3, 0x526b76).setInteractive({ useHandCursor: true })
+                .on('pointerdown', () => { if (!this.paused && !this.isFinishingWave) this.setWeapon(type); });
+            const ring = this.add.rectangle(x, y, w - 3, h - 3, 0x000000, 0).setDepth(9);
+            const icon = this.add.image(x, y - 30, SHEETS.weaponIcons.key, config.iconFrame).setDisplaySize(56, 56).setDepth(11);
+            const label = this.add.text(x, y + 13, config.shortLabel, { fontSize: '28px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5).setDepth(11);
+            const ammo = this.add.text(x, y + 42, this.weaponWheelAmmoLabel(type), { fontSize: '26px', color: '#b9d5e6' }).setOrigin(0.5).setDepth(11);
             this.weaponButtons.set(type, { button, ring, icon, label, ammo });
         });
         this.updateWeaponSelectionFeedback();
@@ -595,48 +600,22 @@ export class CombatScene extends Phaser.Scene {
         if (type === this.currentWeapon) return;
         this.currentWeapon = type;
         this.hudTexts.weapon.setText(`WEAPON: ${this.currentWeapon}`);
-        this.spinWeaponWheel();
+        this.heldAim = undefined;
+        pulseHaptic(8);
         this.updateWeaponSelectionFeedback();
         this.updateHUD();
-    }
-
-    private weaponCostLabel(type: WeaponType) {
-        const cost = WEAPON_CONFIGS[type].cost;
-        return cost >= 1_000_000 ? `$${(cost / 1_000_000).toFixed(1)}M` : `$${(cost / 1_000).toFixed(1)}K`;
     }
 
     private weaponWheelAmmoLabel(type: WeaponType) {
         const doctrineUnlimited = currentRun.activeDoctrine?.effect.ammoCapacity !== undefined;
         const ammo = weaponAmmoLabel(type, currentRun.theaters.active.inventory[type] ?? 0, doctrineUnlimited);
-        return `${this.weaponCostLabel(type)} • ${ammo}`;
+        return ammo.startsWith('UNLIMITED') ? '∞' : ammo;
     }
 
     private cycleWeapon(direction: 1 | -1) {
         if (this.paused || this.isFinishingWave) return;
         const next = adjacentWeapon(currentRun.availableWeapons(), this.currentWeapon, direction);
         if (next) this.setWeapon(next);
-    }
-
-    private spinWeaponWheel() {
-        const center = this.weaponWheelCenterPoint;
-        if (!center) return;
-        weaponWheelSlots(currentRun.availableWeapons(), this.currentWeapon, center.x, center.y, center.radius).forEach(({ type, x, y }) => {
-            const visual = this.weaponButtons.get(type);
-            if (!visual) return;
-            this.tweens.killTweensOf([visual.button, visual.ring, visual.icon, visual.label, visual.ammo]);
-            this.tweens.add({
-                targets: [visual.button, visual.ring], x, y, duration: 150, ease: 'Cubic.Out'
-            });
-            this.tweens.add({
-                targets: visual.icon, x, y: y - 9, duration: 150, ease: 'Cubic.Out'
-            });
-            this.tweens.add({
-                targets: visual.label, x, y: y + 25, duration: 150, ease: 'Cubic.Out'
-            });
-            this.tweens.add({
-                targets: visual.ammo, x, y: y + 41, duration: 150, ease: 'Cubic.Out'
-            });
-        });
     }
 
     private updateWeaponSelectionFeedback() {
@@ -649,30 +628,19 @@ export class CombatScene extends Phaser.Scene {
             visual.label.setColor(selected ? '#7df4ff' : '#ffffff');
             visual.ammo.setText(this.weaponWheelAmmoLabel(type));
         });
-        this.weaponWheelCenter?.setStrokeStyle(4, config.color);
-        this.weaponWheelTitle?.setText(config.shortLabel);
-        this.showCombatCallout(config);
     }
 
-    private showCombatCallout(config: { name: string }) {
-        const { width, height } = this.scale;
-        const card = this.add.container(0, height - 435).setDepth(50);
-        const panel = this.add.rectangle(width / 2, 0, width - 90, 128, 0x06111d, 0.94).setStrokeStyle(3, 0xf3ca67);
-        const portrait = this.add.image(104, 58, CHARACTERS.peter.portraitKey).setDisplaySize(106, 158).setOrigin(0.5, 1);
-        const doctrineUnlimited = currentRun.activeDoctrine?.effect.ammoCapacity !== undefined;
-        const ammo = weaponAmmoLabel(this.currentWeapon, currentRun.theaters.active.inventory[this.currentWeapon] ?? 0, doctrineUnlimited);
-        const detail = this.add.text(178, -43, `${config.name} • ${this.weaponCostLabel(this.currentWeapon)} / SHOT • RANGE: ${weaponRangeLabel(this.currentWeapon)} • AMMO: ${ammo}`, {
-            fontSize: '19px', color: '#dff7ff', fontStyle: 'bold'
-        });
-        const line = this.add.text(178, -5, `PETER KEGSBREATH: “${characterLine('peter', 'combat')}”`, {
-            fontSize: '17px', color: '#f3ca67', wordWrap: { width: width - 275 }
-        });
-        card.add([panel, portrait, detail, line]);
-        card.setAlpha(0);
-        this.tweens.add({
-            targets: card, alpha: 1, y: height - 455, duration: 160, yoyo: true, hold: 1700,
-            onComplete: () => card.destroy()
-        });
+    private drawAim(pointer: Phaser.Input.Pointer) {
+        const guide = this.aimGuide;
+        if (!guide) return;
+        guide.clear();
+        const config = WEAPON_CONFIGS[this.currentWeapon];
+        const valid = isTargetInWeaponRange(this.currentWeapon, this.playerBase.x, this.playerBase.y, pointer.x, pointer.y);
+        guide.lineStyle(3, valid ? config.color : 0xff765e, 0.8);
+        guide.strokeCircle(pointer.x, pointer.y, Math.max(30, Math.min(config.radius, 125)));
+        guide.lineBetween(pointer.x - 18, pointer.y, pointer.x + 18, pointer.y);
+        guide.lineBetween(pointer.x, pointer.y - 18, pointer.x, pointer.y + 18);
+        this.time.delayedCall(180, () => guide.active && guide.clear());
     }
 
     private handleInput(pointer: Phaser.Input.Pointer) {
@@ -681,6 +649,9 @@ export class CombatScene extends Phaser.Scene {
         if (pointer.y < 240 && pointer.x < 160) return;
         if (this.weaponWheelBounds?.contains(pointer.x, pointer.y)) return;
 
+        if (pointer.y < 425) return;
+        this.heldAim = pointer;
+        this.drawAim(pointer);
         const now = this.time.now;
         const config = WEAPON_CONFIGS[this.currentWeapon];
 
@@ -705,6 +676,7 @@ export class CombatScene extends Phaser.Scene {
         }
 
         this.lastFired = now;
+        pulseHaptic(this.currentWeapon === WeaponType.RAILGUN ? 22 : 7);
         this.combatSystem.recordWeaponFire(this.currentWeapon);
 
         if (this.currentWeapon === WeaponType.INTERCEPTOR || this.currentWeapon === WeaponType.INTERCEPTOR_BLOCK_II) {
@@ -1031,6 +1003,8 @@ export class CombatScene extends Phaser.Scene {
             onComplete: () => flash.destroy()
         });
 
+        const shock = this.add.circle(x, y, 12, color, 0).setStrokeStyle(5, color, 0.8).setDepth(41);
+        this.tweens.add({ targets: shock, scale: Math.max(2, radius / 12), alpha: 0, duration: 350, onComplete: () => shock.destroy() });
         // Keep a soft color wash under the sheet for readability on busy backgrounds.
         const explosion = this.add.circle(x, y, 10, color, 0.35).setDepth(38);
         
@@ -1053,7 +1027,7 @@ export class CombatScene extends Phaser.Scene {
         if (!this.shakeFlushScheduled) {
             this.shakeFlushScheduled = true;
             this.time.delayedCall(0, () => {
-                this.cameras.main.shake(this.pendingShakeDuration, this.pendingShake);
+                if (!arcadePreferences.reducedMotion) this.cameras.main.shake(this.pendingShakeDuration, this.pendingShake);
                 this.pendingShake = 0;
                 this.pendingShakeDuration = 0;
                 this.shakeFlushScheduled = false;
@@ -1094,6 +1068,22 @@ export class CombatScene extends Phaser.Scene {
             this.explosionSoundsThisBurst++;
         }
         const threatConfig = threat.getData('config') as ThreatConfig;
+        const bossHP = threat.getData('bossHP') as number | undefined;
+        if (bossHP && bossHP > 1) {
+            threat.setData('bossHP', bossHP - 1);
+            const bar = threat.getData('bossBar') as Phaser.GameObjects.Rectangle;
+            bar.setScale((bossHP - 1) / 5, 1);
+            this.showFloatingLabel(threat.x, threat.y, bossHP === 3 ? 'PHASE TWO: BUDGET OVERRUN' : 'ARMOR CLAIM REJECTED', '#ffd166');
+            if (bossHP === 3) {
+                (threat.body as Phaser.Physics.Arcade.Body).setVelocityY(threatConfig.speed * 1.6);
+                this.createThreat(THREAT_CONFIGS[ThreatType.SCOOTER], Math.max(100, threat.x - 230), threat.y);
+                this.createThreat(THREAT_CONFIGS[ThreatType.SCOOTER], Math.min(this.scale.width - 100, threat.x + 230), threat.y);
+            }
+            pulseHaptic(18);
+            return;
+        }
+        if (bossHP === 1) this.showFloatingLabel(threat.x, threat.y, 'THE MEGAPROJECT HAS FAILED', '#ffd166');
+        pulseHaptic(12);
 
         if (threatConfig.friendly) {
             this.handleFriendlyFire(threat, weapon);
@@ -1293,6 +1283,7 @@ export class CombatScene extends Phaser.Scene {
 
     private updateHUD() {
         const stats = this.combatSystem.getStats();
+        this.weaponButtons.forEach((visual, type) => visual.ammo.setText(this.weaponWheelAmmoLabel(type)));
         this.hudTexts.burn.setText(`TAXPAYER BURN: ${this.formatCurrency(stats.taxpayerBurn)}`);
         this.hudTexts.mansions.setText(`MANSIONS: ${currentRun.mansionsBuilt}`);
         this.hudTexts.readiness.setText(`READINESS: ${currentRun.globalReadiness}%`);
@@ -1358,7 +1349,14 @@ export class CombatScene extends Phaser.Scene {
         const reloadRemaining = Math.max(0, WEAPON_CONFIGS[this.currentWeapon].reloadTime - (this.time.now - this.lastFired));
         this.reloadText.setText(reloadRemaining > 0 ? `RELOADING ${Math.ceil(reloadRemaining / 100) / 10}s` : 'SYSTEM READY')
             .setColor(reloadRemaining > 0 ? '#ffd47c' : '#9dff8e');
-        if (this.currentWeapon === WeaponType.GUN) this.autoFireVulcan();
+        this.reloadBar?.setScale(1 - reloadRemaining / Math.max(1, WEAPON_CONFIGS[this.currentWeapon].reloadTime), 1);
+        if (this.heldAim && !this.heldAim.isDown) this.heldAim = undefined;
+        if (arcadePreferences.holdFire && this.heldAim?.isDown && reloadRemaining === 0 && (this.currentWeapon === WeaponType.GUN || this.currentWeapon === WeaponType.JAMMER)) this.handleInput(this.heldAim);
+        else if (this.currentWeapon === WeaponType.GUN && !this.heldAim?.isDown) this.autoFireVulcan();
+        if (!this.bossSpawned && currentRun.currentFY >= 2028 && this.remainingTime <= 24 && !isDailyActive() && this.scenario.mode !== 'strike') {
+            this.bossSpawned = true;
+            this.spawnFiscalBoss();
+        }
         const delta = this.game.loop.delta;
         this.interceptorShots.forEach((shot) => {
             if (!shot.active) {

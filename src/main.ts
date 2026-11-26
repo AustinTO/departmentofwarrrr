@@ -40,6 +40,7 @@ const config: Phaser.Types.Core.GameConfig = {
     width: 1080,
     height: 1920,
     parent: 'game-container',
+    input: { activePointers: 3 },
     scale: {
         mode: Phaser.Scale.FIT,
         autoCenter: Phaser.Scale.CENTER_BOTH

@@ -45,3 +45,16 @@ export function weaponAmmoLabel(type: WeaponType, inventory: number, doctrineUnl
 export function weaponRangeLabel(type: WeaponType): string {
     return `${WEAPON_CONFIGS[type].range}px`;
 }
+
+/** Fixed, selection-independent two-row dock. 4 columns give generous mobile hit zones. */
+export function weaponDockSlots(weapons: WeaponType[], width: number, height: number) {
+    const columns = Math.min(4, Math.max(1, weapons.length));
+    const w = (width - 32) / columns;
+    const h = 140;
+    const rows = Math.ceil(weapons.length / columns);
+    return weapons.map((type, i) => {
+        const row = Math.floor(i / columns);
+        const count = Math.min(columns, weapons.length - row * columns);
+        return { type, x: width / 2 + (i % columns - (count - 1) / 2) * w, y: height - 10 - (rows - row - 0.5) * h, width: w, height: h };
+    });
+}

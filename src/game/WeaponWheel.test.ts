@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WeaponType, isTargetInWeaponRange } from './config';
-import { adjacentWeapon, weaponAmmoLabel, weaponRangeLabel, weaponWheelSlots } from './WeaponWheel';
+import { adjacentWeapon, weaponAmmoLabel, weaponRangeLabel, weaponWheelSlots, weaponDockSlots } from './WeaponWheel';
 
 const weapons = [WeaponType.GUN, WeaponType.JAMMER, WeaponType.INTERCEPTOR];
 
@@ -26,4 +26,11 @@ describe('weapon wheel layout', () => {
         expect(isTargetInWeaponRange(WeaponType.GUN, 0, 0, 300, 400)).toBe(true);
         expect(isTargetInWeaponRange(WeaponType.GUN, 0, 0, 301, 400)).toBe(false);
     });
+});
+
+it('keeps seven dock controls stationary, on-screen and large enough for a 360px phone', () => {
+    const all = Object.values(WeaponType);
+    const slots = weaponDockSlots(all, 1080, 1920);
+    expect(slots).toHaveLength(7);
+    for (const slot of slots) { expect(slot.width / 3).toBeGreaterThan(48); expect(slot.x - slot.width / 2).toBeGreaterThanOrEqual(0); expect(slot.y + slot.height / 2).toBeLessThanOrEqual(1920); }
 });
