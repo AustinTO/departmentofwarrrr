@@ -1,0 +1,5 @@
+# Arcade mobile upgrade — November 26
+
+Implemented on the November 8 branch: fixed two-row weapon dock; hold fire, haptics and reduced-motion preferences; targeting/reload feedback; phased Megaproject encounter; multi-body Rapier pinball with per-ball event tracking; shot-to-munition mapping; seven bonus modes including wizard mode; isolated practice and local table bests; adaptive pixel ratio, stable active camera, throttled HUD, actual frame delta; themed materials and lighting; scene-specific asset loading; synthesized weapon cues and layered combat feedback.
+
+Verification required: manual CI, physical mobile play, full campaign and daily save isolation, three-ball drain and board-specific skill shots, practice persistence isolation, nested-path deployment, and asset integrity. No new binary artwork has been added, and existing PNGs have not been converted to WebP. Full portrait animation, physical captive ball lock, unique board geometry beyond existing variants, expanded parallax environments and device-measured performance remain follow-up work. No push-triggered workflow or deployment added.

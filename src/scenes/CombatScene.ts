@@ -14,7 +14,8 @@ import { CombatBriefing } from '../ui/CombatBriefing';
 import { gameSettings } from '../managers/GameSettings';
 import { recordScore } from '../game/ScoreStore';
 import { abandonDaily, isDailyActive, recordDailyCombat } from '../game/DailySession';
-import { SHEETS } from '../game/Sprites';
+import { SHEETS, registerGameAnimations } from '../game/Sprites';
+import { loadSceneAssets } from '../game/SceneAssets';
 import { hostileThreatsNear, pickDistinctTargets, steerSeeker } from '../game/SeekingProjectiles';
 import type { SeekerShotData } from '../game/SeekingProjectiles';
 import { adjacentWeapon, weaponAmmoLabel, weaponRangeLabel, weaponDockSlots } from '../game/WeaponWheel';
@@ -86,7 +87,10 @@ export class CombatScene extends Phaser.Scene {
         super('CombatScene');
     }
 
+    preload() { loadSceneAssets(this, 'combat'); }
+
     create() {
+        registerGameAnimations(this);
         const { width, height } = this.scale;
         this.combatSystem.reset();
         this.remainingTime = 60;
@@ -555,19 +559,19 @@ export class CombatScene extends Phaser.Scene {
         panel.lineStyle(2, 0x5de6ff, 0.8);
         panel.lineBetween(40, 155, width - 40, 155);
 
-        const style = { fontSize: '24px', color: '#e6f4fa', fontStyle: 'bold', stroke: '#031019', strokeThickness: 3 };
+        const style = { fontSize: '30px', color: '#e6f4fa', fontStyle: 'bold', stroke: '#031019', strokeThickness: 3 };
         this.hudTexts = {
-            burn: this.add.text(42, 42, 'TAXPAYER BURN: $0', style),
+            burn: this.add.text(42, 42, 'SPENT: $0', style),
             mansions: this.add.text(42, 84, `MANSIONS: ${currentRun.mansionsBuilt}`, style),
             readiness: this.add.text(width - 42, 42, `READINESS: ${currentRun.globalReadiness}%`, style).setOrigin(1, 0),
-            weapon: this.add.text(width / 2, 172, `WEAPON: ${this.currentWeapon}`, style).setOrigin(0.5, 0),
+            weapon: this.add.text(width / 2, 172, `WEAPON: ${WEAPON_CONFIGS[this.currentWeapon].shortLabel}`, style).setOrigin(0.5, 0),
             pressure: this.add.text(width - 42, 84, 'PRESSURE: 0', style).setOrigin(1, 0),
             ammo: this.add.text(width / 2, 216, 'AMMO: UNLIMITED', style).setOrigin(0.5, 0),
             combo: this.add.text(width / 2, 258, 'CHAIN READY', { ...style, color: '#ffd166' }).setOrigin(0.5, 0)
         };
-        this.reloadText = this.add.text(width / 2, 306, 'SYSTEM READY', { fontSize: '20px', color: '#9dff8e', fontStyle: 'bold' }).setOrigin(0.5);
+        this.reloadText = this.add.text(width / 2, 306, 'SYSTEM READY', { fontSize: '28px', color: '#9dff8e', fontStyle: 'bold' }).setOrigin(0.5);
         this.restraintText = this.add.text(width / 2, 338, 'RESTRAINT: 0 ALLIES SPARED', {
-            fontSize: '18px', color: '#76f2a7', fontStyle: 'bold'
+            fontSize: '24px', color: '#76f2a7', fontStyle: 'bold'
         }).setOrigin(0.5);
         Object.values(this.hudTexts).forEach((text) => text.setDepth(3));
         this.reloadText.setDepth(3);
@@ -599,7 +603,7 @@ export class CombatScene extends Phaser.Scene {
     private setWeapon(type: WeaponType) {
         if (type === this.currentWeapon) return;
         this.currentWeapon = type;
-        this.hudTexts.weapon.setText(`WEAPON: ${this.currentWeapon}`);
+        this.hudTexts.weapon.setText(`WEAPON: ${WEAPON_CONFIGS[this.currentWeapon].shortLabel}`);
         this.heldAim = undefined;
         pulseHaptic(8);
         this.updateWeaponSelectionFeedback();
@@ -677,6 +681,9 @@ export class CombatScene extends Phaser.Scene {
 
         this.lastFired = now;
         pulseHaptic(this.currentWeapon === WeaponType.RAILGUN ? 22 : 7);
+        audioManager.weaponCue(config.behavior);
+        const muzzle = this.add.circle(this.playerBase.x, this.playerBase.y - 70, 15, config.color, 0.85).setDepth(6);
+        this.tweens.add({ targets: muzzle, alpha: 0, scale: this.currentWeapon === WeaponType.RAILGUN ? 4 : 2, duration: 180, onComplete: () => muzzle.destroy() });
         this.combatSystem.recordWeaponFire(this.currentWeapon);
 
         if (this.currentWeapon === WeaponType.INTERCEPTOR || this.currentWeapon === WeaponType.INTERCEPTOR_BLOCK_II) {
@@ -1174,6 +1181,7 @@ export class CombatScene extends Phaser.Scene {
             fontSize: '17px', color: '#ffd0d0', wordWrap: { width: width - 275 }
         });
         card.add([panel, portrait, detail, line]);
+        if (!arcadePreferences.reducedMotion) this.tweens.add({ targets: portrait, scaleX: portrait.scaleX * 1.035, angle: -2, yoyo: true, duration: 250, repeat: 2 });
         card.setAlpha(0);
         this.tweens.add({
             targets: card, alpha: 1, y: height - 455, duration: 160, yoyo: true, hold: 1900,
@@ -1284,7 +1292,7 @@ export class CombatScene extends Phaser.Scene {
     private updateHUD() {
         const stats = this.combatSystem.getStats();
         this.weaponButtons.forEach((visual, type) => visual.ammo.setText(this.weaponWheelAmmoLabel(type)));
-        this.hudTexts.burn.setText(`TAXPAYER BURN: ${this.formatCurrency(stats.taxpayerBurn)}`);
+        this.hudTexts.burn.setText(`SPENT: ${this.formatCurrency(stats.taxpayerBurn)}`);
         this.hudTexts.mansions.setText(`MANSIONS: ${currentRun.mansionsBuilt}`);
         this.hudTexts.readiness.setText(`READINESS: ${currentRun.globalReadiness}%`);
         
@@ -1300,7 +1308,7 @@ export class CombatScene extends Phaser.Scene {
             this.hudTexts.pressure.setColor('#ff0000');
             if (!this.isShaking) {
                 this.isShaking = true;
-                this.cameras.main.shake(2000, 0.005, false, (_camera: any, progress: number) => {
+                this.cameras.main.shake(arcadePreferences.reducedMotion ? 1 : 2000, arcadePreferences.reducedMotion ? 0 : 0.005, false, (_camera: any, progress: number) => {
                     if (progress === 1) {
                         this.isShaking = false;
                     }
@@ -1425,6 +1433,7 @@ export class CombatScene extends Phaser.Scene {
 
         this.lastFired = this.time.now;
         this.combatSystem.recordWeaponFire(WeaponType.GUN);
+        audioManager.weaponCue('gun');
         this.fireGun(target.x, target.y, config);
         this.updateHUD();
     }

@@ -1,3 +1,4 @@
+import { loadSceneAssets } from '../game/SceneAssets';
 
 import * as Phaser from 'phaser';
 import { generatePressRelease } from '../helpers/PressReleaseGenerator';
@@ -7,6 +8,8 @@ export class PressReleaseScene extends Phaser.Scene {
     constructor() {
         super('PressReleaseScene');
     }
+
+    preload() { loadSceneAssets(this, 'event'); }
 
     create() {
         const { width, height } = this.scale;

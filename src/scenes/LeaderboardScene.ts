@@ -1,3 +1,4 @@
+import { loadSceneAssets } from '../game/SceneAssets';
 import * as Phaser from 'phaser';
 import { currentRun } from '../state/RunState';
 import { audioManager } from '../managers/AudioManager';
@@ -7,6 +8,8 @@ export class LeaderboardScene extends Phaser.Scene {
     constructor() {
         super('LeaderboardScene');
     }
+
+    preload() { loadSceneAssets(this, 'doctrine'); }
 
     create() {
         const { width, height } = this.scale;

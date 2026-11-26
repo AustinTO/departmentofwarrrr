@@ -1,3 +1,4 @@
+import { loadSceneAssets } from '../game/SceneAssets';
 import * as Phaser from 'phaser';
 import { currentRun } from '../state/RunState';
 import { ProductionSystem } from '../game/ProductionSystem';
@@ -14,6 +15,8 @@ export class EventScene extends Phaser.Scene {
     constructor() {
         super('EventScene');
     }
+
+    preload() { loadSceneAssets(this, 'event'); }
 
     create() {
         const { width, height } = this.scale;

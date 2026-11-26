@@ -286,6 +286,7 @@ export class Procurement3DGame {
     this.root.querySelector<HTMLElement>('[data-action="board"]')!.textContent = board.name.replace(/ TABLE$/, "");
     this.readout("board-rule").textContent = `${board.name} — ${this.ruleLabel(this.selectedBoard)}`;
     if (this.view) this.view.scene.background = new THREE.Color(board.accent).multiplyScalar(0.08);
+    this.root.dataset.board = this.selectedBoard;
   }
   private ruleLabel(id: PinballBoardId) {
     return id === "audit_chamber" ? "Audit finds markup every 2 hits (×3 cap)" : id === "supplemental_stadium" ? "Stadium markup every 4 hits (×5 cap)" : "Markup every 3 hits (×4 cap)";

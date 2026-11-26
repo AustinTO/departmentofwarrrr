@@ -26,6 +26,26 @@ export class AudioManager {
         this.scene.sound.play(key, { ...config, volume });
     }
 
+    /** Small original synthesized UI/arcade cues; reuse Phaser's audio context. */
+    public weaponCue(behavior: string) {
+        const context = (this.scene?.sound as unknown as { context?: AudioContext } | undefined)?.context;
+        if (!context || context.state !== 'running' || gameSettings.sfxVolume <= 0) return;
+        const tones: Record<string, [OscillatorType, number, number, number]> = {
+            gun: ['square', 130, 60, .035], jammer: ['sine', 550, 100, .19],
+            interceptor: ['triangle', 180, 520, .16], hydra_split: ['sawtooth', 240, 680, .12],
+            railgun: ['sawtooth', 950, 80, .23], seeker_swarm: ['triangle', 430, 760, .11]
+        };
+        const [wave, start, end, duration] = tones[behavior] ?? tones.interceptor;
+        const now = context.currentTime, oscillator = context.createOscillator(), gain = context.createGain();
+        oscillator.type = wave; oscillator.frequency.setValueAtTime(start, now);
+        oscillator.frequency.exponentialRampToValueAtTime(end, now + duration);
+        gain.gain.setValueAtTime(Math.max(.001, .025 * gameSettings.sfxVolume), now);
+        gain.gain.exponentialRampToValueAtTime(.001, now + duration);
+        oscillator.connect(gain); gain.connect(context.destination);
+        oscillator.start(now); oscillator.stop(now + duration);
+        oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
+    }
+
     public add(key: string, config: Phaser.Types.Sound.SoundConfig) {
         if (this.scene) {
             this.scene.sound.add(key, config);

@@ -60,6 +60,7 @@ export class TableView {
   readonly camera = new THREE.PerspectiveCamera(28, 9 / 16, 0.01, 10);
   readonly ball: THREE.Mesh;
   private extraBalls: THREE.Mesh[] = [];
+  private disposed = false;
   private readonly unitScale = new THREE.Vector3(1, 1, 1);
   readonly flippers = {} as Record<Side, THREE.Group>;
   private shadow: THREE.Mesh;
@@ -77,13 +78,14 @@ export class TableView {
   private featureLights = new Map<string, THREE.PointLight>();
   private featureKinds = new Map<string, string>();
   constructor(readonly layout: BoardLayout = APPROPRIATIONS_LAYOUT) {
-    this.scene.background = new THREE.Color("#08251d");
+    const palette = layout.id === 'audit_chamber' ? { sky: '#b7c0f4', ground: '#232040', key: '#c4a2ff', bg: '#100e25' } : layout.id === 'supplemental_stadium' ? { sky: '#d4e6ff', ground: '#382036', key: '#ffceac', bg: '#29132a' } : { sky: '#d0eeef', ground: '#283547', key: '#ffdfa0', bg: '#08251d' };
+    this.scene.background = new THREE.Color(palette.bg);
     this.table.rotation.x = TABLE.tilt;
     this.scene.add(this.table);
     this.camera.position.set(0, 1.85, 1.65);
     this.camera.lookAt(0, 0, -0.015);
-    this.scene.add(new THREE.HemisphereLight("#d0eeef", "#283547", 2.0));
-    const light = new THREE.DirectionalLight("#ffdfa0", 3.4);
+    this.scene.add(new THREE.HemisphereLight(palette.sky, palette.ground, 2.0));
+    const light = new THREE.DirectionalLight(palette.key, 3.4);
     light.position.set(-1, 2, 1);
     light.castShadow = true;
     light.shadow.mapSize.set(512, 512);
@@ -202,8 +204,8 @@ export class TableView {
         color,
         new THREE.MeshStandardMaterial({
           color,
-          metalness: color === "#d1ab61" || color === "#b9904c" ? 0.65 : 0.22,
-          roughness: 0.38,
+          metalness: ["#d1ab61", "#b9904c", "#b9cbd4", "#d8e0d3", "#e5d8a4", "#d4ae50"].includes(color) ? 0.76 : 0.2,
+          roughness: ["#b9cbd4", "#d8e0d3", "#e5d8a4"].includes(color) ? 0.21 : 0.43,
         }),
       );
     return this.materials.get(color)!;
@@ -270,17 +272,18 @@ export class TableView {
   }
   private decorate() {
     const texture = paintTexture(1024, 2048, (c) => {
-      c.fillStyle = "#073d2c";
+      const colors = this.layout.id === "audit_chamber" ? ["#15182f", "#35285a", "#12152b"] : this.layout.id === "supplemental_stadium" ? ["#4a1837", "#204968", "#291a45"] : ["#063727", "#0b543b", "#063527"];
+      c.fillStyle = colors[0];
       c.fillRect(0, 0, 1024, 2048);
       const gradient = c.createLinearGradient(0, 0, 1024, 2048);
-      gradient.addColorStop(0, "#063727");
-      gradient.addColorStop(0.55, "#0b543b");
-      gradient.addColorStop(1, "#063527");
+      gradient.addColorStop(0, colors[0]);
+      gradient.addColorStop(0.55, colors[1]);
+      gradient.addColorStop(1, colors[2]);
       c.fillStyle = gradient;
       c.fillRect(0, 0, 1024, 2048);
       // Deterministic fine enamel grain recalls the painted green original.
       let seed = 741;
-      for (let i = 0; i < 85000; i++) {
+      for (let i = 0; i < 18000; i++) {
         seed = (seed * 1664525 + 1013904223) >>> 0;
         const x = seed % 1024;
         seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -361,11 +364,13 @@ export class TableView {
       roughness: 0.68,
       metalness: 0.08,
     });
-    new THREE.TextureLoader().load(
+    if (this.layout.id === "appropriations") new THREE.TextureLoader().load(
       `${import.meta.env.BASE_URL}assets/pinball/procurement-corruption-playfield.png`,
       (paintedSkin) => {
         paintedSkin.colorSpace = THREE.SRGBColorSpace;
         paintedSkin.anisotropy = 4;
+        if (this.disposed) { paintedSkin.dispose(); return; }
+        fieldMaterial.map?.dispose();
         fieldMaterial.map = paintedSkin;
         fieldMaterial.needsUpdate = true;
       },
@@ -890,7 +895,7 @@ export class TableView {
   }
   setModeLighting(mode: string, qualified: Set<string>) {
     for (const [id, group] of this.featureAssemblies) {
-      const lit = qualified.has(id) || (mode === 'printer' && id === 'budget-printer') || (mode === 'no-bid' && id.startsWith('drop-'));
+      const lit = mode === "wizard" || mode === "multiball" || qualified.has(id) || (mode === 'printer' && id === 'budget-printer') || (mode === 'no-bid' && id.startsWith('drop-'));
       const light = this.featureLights.get(id);
       if (light && lit) light.intensity = Math.max(light.intensity, 0.85);
       group.visible = true;
@@ -986,6 +991,7 @@ export class TableView {
     this.scene.add(this.debugLines);
   }
   dispose() {
+    this.disposed = true;
     const materials = new Set<THREE.Material>(),
       textures = new Set<THREE.Texture>();
     this.scene.traverse((o) => {

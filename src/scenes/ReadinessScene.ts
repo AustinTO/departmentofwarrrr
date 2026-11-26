@@ -1,3 +1,4 @@
+import { loadSceneAssets } from '../game/SceneAssets';
 import * as Phaser from 'phaser';
 import { audioManager } from '../managers/AudioManager';
 import { currentRun } from '../state/RunState';
@@ -14,6 +15,8 @@ export class ReadinessScene extends Phaser.Scene {
     constructor() {
         super('ReadinessScene');
     }
+
+    preload() { loadSceneAssets(this, 'readiness'); }
 
     create() {
         this.input.enabled = true;

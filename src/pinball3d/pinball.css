@@ -358,3 +358,12 @@
 .hearing-mode { color: #f4d489; font-size: clamp(10px, 2.8vw, 13px); font-weight: 700; text-align: center; padding: 5px 2px; letter-spacing: .025em; }
 .machine-header button { min-height: 40px; }
 .bottom-line button { min-height: 48px; }
+
+/* Shared military-industrial arcade chrome and distinct table accents. */
+.procurement-machine { --table-accent: #6ddbd0; --table-gold: #d7ae58; font-family: system-ui, sans-serif; }
+.procurement-machine[data-board="audit_chamber"] { --table-accent: #bba4ff; }
+.procurement-machine[data-board="supplemental_stadium"] { --table-accent: #ff94ca; }
+.machine-header .agency-seal { color: var(--table-gold); }
+.machine-header .scoreboard strong { color: var(--table-accent); }
+.hearing-mode { border-top: 1px solid #d7ae5838; background: #0c1a25; }
+.machine-footer .mission-light { background: var(--table-accent); box-shadow: 0 0 8px var(--table-accent); }

@@ -1,3 +1,4 @@
+import { loadSceneAssets } from '../game/SceneAssets';
 import * as Phaser from 'phaser';
 import { DOCTRINES } from '../game/config';
 import type { Doctrine } from '../game/config';
@@ -8,6 +9,8 @@ export class DoctrineScene extends Phaser.Scene {
     constructor() {
         super('DoctrineScene');
     }
+
+    preload() { loadSceneAssets(this, 'doctrine'); }
 
     create() {
         this.input.enabled = true;

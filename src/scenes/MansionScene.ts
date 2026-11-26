@@ -1,3 +1,4 @@
+import { loadSceneAssets } from '../game/SceneAssets';
 import * as Phaser from 'phaser';
 import { audioManager } from '../managers/AudioManager';
 import { NewsTicker } from '../ui/NewsTicker';
@@ -12,6 +13,8 @@ export class MansionScene extends Phaser.Scene {
     constructor() {
         super('MansionScene');
     }
+
+    preload() { loadSceneAssets(this, 'mansion'); }
 
     create() {
         const { width, height } = this.scale;
