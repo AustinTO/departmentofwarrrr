@@ -39,6 +39,7 @@ export class PinballPhysics {
   private angularSpeed = { left: 0, right: 0 };
   private events: PhysicsEvent[] = [];
   private time = 0;
+  private extraSaveUntil = -Infinity;
   private unstuckSide = -1;
   state: "ready" | "playing" | "drained" = "ready";
   private constructor(readonly layout: BoardLayout = APPROPRIATIONS_LAYOUT) {
@@ -145,6 +146,7 @@ export class PinballPhysics {
     return { body, collider: collider.handle, cooldown: new Map(), rampArmed: false, lastMotionAt: this.time, teleportLockedUntil: 0, launchedAt: -Infinity };
   }
   /** Add real dynamic bodies to the same table and flippers. A turn ends only after all drain. */
+  extendBallSave(seconds: number) { this.extraSaveUntil = Math.max(this.extraSaveUntil, this.time + seconds); }
   startMultiball(count = 3) {
     if (this.state !== 'playing') return 0;
     while (this.tracks.length < Math.min(3, count)) {
@@ -339,7 +341,7 @@ export class PinballPhysics {
           this.world.removeRigidBody(body);
           continue;
         }
-        if (ballSave && this.time - track.launchedAt < 8) {
+        if (ballSave && (this.time - track.launchedAt < 8 || this.time < this.extraSaveUntil)) {
           this.reset();
           this.events.push({ type: "save", id: "ball-save" });
         } else {

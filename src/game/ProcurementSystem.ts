@@ -18,7 +18,7 @@ export interface ContractState {
 export class ProcurementSystem {
     private settled = false;
     private emergencyGrantUsed = false;
-    constructor(public board: PinballBoardId = currentRun.selectedBoard) {}
+    constructor(public board: PinballBoardId = currentRun.selectedBoard, private readonly practice = false) {}
     setBoard(board: PinballBoardId) { this.board = board; }
     claimEmergencyMultiball(): boolean {
         if (!this.state.multiballTriggered || this.emergencyGrantUsed) {
@@ -63,7 +63,7 @@ export class ProcurementSystem {
             this.state.combo = isInflate ? this.state.combo + 1 : 0;
         }
         const multiplier = bumper.value > 0 ? this.comboMultiplier() : 1;
-        const costMult = currentRun.activeDoctrine?.effect.costMultiplier ?? 1;
+        const costMult = this.practice ? 1 : currentRun.activeDoctrine?.effect.costMultiplier ?? 1;
         const scaledValue = bumper.value * multiplier * costMult;
 
         if (bumper.quantity > 0) {
@@ -109,7 +109,7 @@ export class ProcurementSystem {
         if (bumper.outcome === 'efficiency') {
             return `${bumper.label}: auditors found a number that was accidentally accurate.`;
         }
-        if (bumper.id.startsWith('emergency')) return 'Emergency requirement: two extra balls are authorized for the hearing.';
+        if (bumper.id.startsWith('emergency')) return 'Emergency requirement: additional balls are authorized for simultaneous play.';
         if (scaledValue >= 50_000_000_000) {
             return `${bumper.label}: capability arrives late, mansions arrive early.`;
         }
@@ -117,6 +117,7 @@ export class ProcurementSystem {
     }
 
     authorize(): { batches: DeliveryBatch[]; summary: string; authorized: boolean } {
+        if (this.practice) return { batches: [], summary: 'Practice cannot settle a campaign contract.', authorized: false };
         if (this.settled || currentRun.authorizedProcurementFY === currentRun.currentFY)
             return { batches: [], summary: 'This fiscal year’s contract was already settled.', authorized: false };
         this.settled = true;

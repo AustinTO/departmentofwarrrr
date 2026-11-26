@@ -66,6 +66,12 @@ export class TitleScene extends Phaser.Scene {
         });
         y += 150;
 
+        this.addMenuButton(width / 2, y, 'FREE PLAY PINBALL', 0x235a59, 0x6ddbd0, () => {
+            this.sound.stopAll();
+            this.scene.start('ProcurementScene', { practice: true });
+        });
+        y += 150;
+
         this.addMenuButton(width / 2, y, 'SETTINGS', 0x2a3a4a, 0x5de6ff, () => {
             new SettingsPanel(this, { onClose: () => undefined });
         });

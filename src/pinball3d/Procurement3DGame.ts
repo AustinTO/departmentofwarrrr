@@ -15,6 +15,7 @@ export interface Procurement3DOptions {
   onAuthorize?: () => void;
   /** Short daily form; full campaign retains three balls. */
   initialBalls?: number;
+  practice?: boolean;
   /** Optional active play deadline in seconds; only used by the daily mode. */
   maxActiveSeconds?: number;
 }
@@ -51,6 +52,8 @@ export class Procurement3DGame {
   private modeUntil = 0;
   private completedModes = new Set<HearingMode>();
   private lastPortal?: string;
+  private wizardActivated = false;
+  private recessGranted = false;
   private lastHudRefresh = -Infinity;
   private qualityDpr = Math.min(devicePixelRatio, 1.5);
   private lastQualityCheck = 0;
@@ -58,16 +61,19 @@ export class Procurement3DGame {
   private muted = false;
   private switchingBoard = false;
   private boardSwitchToken = 0;
-  private layout = resolveBoardLayout(currentRun.selectedBoard);
+  private selectedBoard: PinballBoardId;
+  private layout: ReturnType<typeof resolveBoardLayout>;
   private resizeObserver?: ResizeObserver;
   private readonly metricFrames: number[] = [];
   constructor(private options: Procurement3DOptions) {
     if (Number.isInteger(options.initialBalls) && options.initialBalls! >= 1 && options.initialBalls! <= 3) {
       this.balls = options.initialBalls!;
     }
-    const available = currentRun.availableBoards();
-    if (!available.includes(currentRun.selectedBoard)) currentRun.selectedBoard = "appropriations";
-    this.contract = new ProcurementSystem(currentRun.selectedBoard);
+    const available = options.practice ? PINBALL_BOARD_ORDER : currentRun.availableBoards();
+    this.selectedBoard = available.includes(currentRun.selectedBoard) ? currentRun.selectedBoard : 'appropriations';
+    if (!options.practice) currentRun.selectedBoard = this.selectedBoard;
+    this.layout = resolveBoardLayout(this.selectedBoard);
+    this.contract = new ProcurementSystem(this.selectedBoard, !!options.practice);
     this.root.className = "procurement-machine";
     this.root.setAttribute("aria-label", "Appropriations pinball");
     this.root.innerHTML = `
@@ -80,6 +86,11 @@ export class Procurement3DGame {
               <div class="bottom-line"><button data-action="discard">Discard draft &amp; exit</button><button data-action="authorize">Authorize ↗</button></div>
             </footer><div class="machine-dialog" hidden></div>
           </div>`;
+    if (options.practice) {
+      this.root.querySelector('[data-action="authorize"]')!.textContent = 'Finish practice';
+      this.root.querySelector('[data-action="discard"]')!.textContent = 'Exit practice';
+      this.root.querySelector('.agency-line small')!.textContent = 'FREE PLAY • NO CAMPAIGN CHANGES';
+    }
     this.options.mount.append(this.root);
     this.viewport = this.root.querySelector(".table-viewport")!;
     this.bindInput();
@@ -91,9 +102,9 @@ export class Procurement3DGame {
       physics.dispose();
       return;
     }
-    if (this.layout.id !== currentRun.selectedBoard) {
+    if (this.layout.id !== this.selectedBoard) {
       physics.dispose();
-      this.layout = resolveBoardLayout(currentRun.selectedBoard);
+      this.layout = resolveBoardLayout(this.selectedBoard);
       physics = await PinballPhysics.create(this.layout);
       if (this.disposed) { physics.dispose(); return; }
     }
@@ -271,9 +282,9 @@ export class Procurement3DGame {
       .addEventListener("click", () => this.authorize(), { signal });
   }
   private renderBoardLabel() {
-    const board = PINBALL_BOARDS[currentRun.selectedBoard];
+    const board = PINBALL_BOARDS[this.selectedBoard];
     this.root.querySelector<HTMLElement>('[data-action="board"]')!.textContent = board.name.replace(/ TABLE$/, "");
-    this.readout("board-rule").textContent = `${board.name} — ${this.ruleLabel(currentRun.selectedBoard)}`;
+    this.readout("board-rule").textContent = `${board.name} — ${this.ruleLabel(this.selectedBoard)}`;
     if (this.view) this.view.scene.background = new THREE.Color(board.accent).multiplyScalar(0.08);
   }
   private ruleLabel(id: PinballBoardId) {
@@ -282,23 +293,23 @@ export class Procurement3DGame {
   private toggleBoardMenu() {
     const menu = this.root.querySelector<HTMLElement>(".board-menu")!;
     menu.replaceChildren();
-    const available = currentRun.availableBoards();
+    const available = this.options.practice ? PINBALL_BOARD_ORDER : currentRun.availableBoards();
     PINBALL_BOARD_ORDER.forEach(id => {
       const def = PINBALL_BOARDS[id], button = document.createElement("button");
       button.dataset.board = id;
       const unlocked = available.includes(id);
-      const gameplayLocked = this.boardLocked && id !== currentRun.selectedBoard;
+      const gameplayLocked = this.boardLocked && id !== this.selectedBoard;
       button.textContent = !unlocked
         ? `${def.name} — LOCKED: FY ${def.unlockFy} or ${def.unlockMansions} mansions`
         : gameplayLocked ? `${def.name} — TABLE ALREADY IN PLAY` : `${def.name} — ${this.ruleLabel(id)}`;
       button.disabled = !unlocked || gameplayLocked;
-      button.setAttribute("aria-pressed", String(currentRun.selectedBoard === id));
+      button.setAttribute("aria-pressed", String(this.selectedBoard === id));
       button.onclick = async () => {
-        if (!unlocked || this.authorized || (this.boardLocked && id !== currentRun.selectedBoard)) return;
-        if (id === currentRun.selectedBoard) { menu.hidden = true; return; }
-        currentRun.selectedBoard = id;
+        if (!unlocked || this.authorized || (this.boardLocked && id !== this.selectedBoard)) return;
+        if (id === this.selectedBoard) { menu.hidden = true; return; }
+        this.selectedBoard = id;
         this.contract.setBoard(id);
-        currentRun.save();
+        if (!this.options.practice) { currentRun.selectedBoard = id; currentRun.save(); }
         menu.hidden = true;
         await this.switchBoard(id);
         this.renderBoardLabel();
@@ -314,7 +325,7 @@ export class Procurement3DGame {
     const layout = resolveBoardLayout(id);
     try {
       const nextPhysics = await PinballPhysics.create(layout);
-      if (this.disposed || this.boardLocked || token !== this.boardSwitchToken || currentRun.selectedBoard !== id) {
+      if (this.disposed || this.boardLocked || token !== this.boardSwitchToken || this.selectedBoard !== id) {
         nextPhysics.dispose();
         return;
       }
@@ -330,10 +341,10 @@ export class Procurement3DGame {
       this.renderBoardLabel();
       this.refresh();
     } catch {
-      if (token === this.boardSwitchToken && currentRun.selectedBoard === id) {
-        currentRun.selectedBoard = this.layout.id;
+      if (token === this.boardSwitchToken && this.selectedBoard === id) {
+        this.selectedBoard = this.layout.id;
         this.contract.setBoard(this.layout.id);
-        currentRun.save();
+        if (!this.options.practice) { currentRun.selectedBoard = this.layout.id; currentRun.save(); }
         this.renderBoardLabel();
         this.say("That table could not be opened. Your current board and contract are unchanged.");
       }
@@ -343,6 +354,7 @@ export class Procurement3DGame {
   }
   private confirmDiscard() {
     if (this.authorized) return;
+    if (this.options.practice) { this.options.onExit(); return; }
     this.showDialog("Discard this draft?", "No contract has been authorized. Discarding records no taxpayer cost, contractor profit, or delivery units.", "Discard & exit", () => {
       this.contract.discard();
       this.options.onExit();
@@ -352,7 +364,7 @@ export class Procurement3DGame {
     this.boardLocked = true;
     this.root.querySelectorAll<HTMLButtonElement>(".board-menu button").forEach(button => {
       const id = button.dataset.board as PinballBoardId;
-      if (id === currentRun.selectedBoard || button.disabled) return;
+      if (id === this.selectedBoard || button.disabled) return;
       button.disabled = true;
       button.textContent = `${PINBALL_BOARDS[id].name} — TABLE ALREADY IN PLAY`;
     });
@@ -422,6 +434,7 @@ export class Procurement3DGame {
   }
   private authorize() {
     if (this.authorized) return;
+    if (this.options.practice) { this.finishPractice(); return; }
     if (this.contract.state.value <= 0) {
       this.say(
         "A contract needs a requirement. Launch and hit a funding bumper.",
@@ -453,6 +466,17 @@ export class Procurement3DGame {
     );
     this.tone(880, 0.3);
   }
+  private finishPractice() {
+    if (this.authorized) return;
+    this.authorized = true;
+    this.keys.clear();
+    this.pointers.clear();
+    const score = this.contract.state.value;
+    const key = 'warrr_pinball_practice_' + this.selectedBoard;
+    let best = score;
+    try { const previous = Number(localStorage.getItem(key)) || 0; best = Math.max(previous, score); localStorage.setItem(key, String(best)); } catch { /* local storage optional */ }
+    this.showDialog("Practice complete", "Contract value: " + this.contract.formatBudget(score) + " • Local table best: " + this.contract.formatBudget(best) + ". Campaign funds and inventory were not changed.", "Return to title", () => this.options.onExit());
+  }
   private closeTimedHearing() {
     if (this.balls <= 0 || this.authorized) return;
     this.balls = 0;
@@ -470,7 +494,7 @@ export class Procurement3DGame {
   }
 
   private activateMode(mode: HearingMode, seconds: number) {
-    if (this.mode === mode || this.completedModes.has(mode)) return;
+    if (this.mode === mode || this.completedModes.has(mode) || this.mode === 'wizard') return;
     this.completedModes.add(mode);
     this.mode = mode;
     this.modeUntil = this.elapsed + seconds;
@@ -507,7 +531,8 @@ export class Procurement3DGame {
           this.say(
             `${this.balls} requirements left. Pull down the plunger to refile.`,
           );
-        } else
+        } else if (this.options.practice) this.finishPractice();
+        else
           this.showDialog(
             "The hearing is closed.",
             `Final contract: ${this.contract.formatBudget(this.contract.state.value)}. ${this.contract.state.value > 0 ? "Authorize it and send the invoice." : "No funding secured this time."}`,
@@ -606,6 +631,11 @@ export class Procurement3DGame {
               ? "SUPPLEMENTAL RAMP LIT"
               : "COMMITTEE VOTE SECURED";
           this.view!.setTargets(this.targets);
+          if (this.targets.size === 3 && !this.recessGranted) {
+            this.recessGranted = true;
+            this.activateMode('recess', 15);
+            this.physics!.extendBallSave(15);
+          }
         }
         if (e.type === "ramp") {
           value = this.dropBank.size === 3 ? 25e9 : this.targets.size === 3 ? 18e9 : 8e9;
@@ -622,6 +652,8 @@ export class Procurement3DGame {
           if (this.mode === "audit" && e.id === "black-budget") value *= 2;
           if (this.mode === "revolving-door" && e.id === "contract-award") value *= 2;
           if (this.mode === "multiball" && this.physics!.activeBallCount > 1) value *= 1.5;
+          if (this.mode === "recess") value *= 1.25;
+          if (this.mode === "wizard") value *= 3;
         }
         const result = this.contract.applyBumper({
           id: e.id,
@@ -642,6 +674,11 @@ export class Procurement3DGame {
             this.physics!.startMultiball(3);
             this.activateMode("multiball", 30);
           }
+        }
+        if (!this.wizardActivated && this.completedModes.size >= 5) {
+          this.wizardActivated = true;
+          this.activateMode('wizard', 35);
+          this.physics!.startMultiball(3);
         }
         this.lockBoardSelection();
         this.say(
@@ -681,7 +718,7 @@ export class Procurement3DGame {
     const speed = currentRun.activeDoctrine?.effect.productionSpeed ?? 1;
     const eta = currentRun.currentFY + Math.max(1, Math.ceil(this.contract.state.leadTimeDelay / speed));
     const profit = this.contract.state.value * 0.15 * (currentRun.activeDoctrine?.effect.profitMargin ?? 1);
-    this.readout("preview").textContent = `Draft: ${types} (${units} total) • cost ${this.contract.formatBudget(this.contract.state.value)} • profit ${this.contract.formatBudget(profit)} • FY ${eta} • Active Operation`;
+    this.readout("preview").textContent = this.options.practice ? `Practice score • ${units} virtual units • no campaign settlement` : `Draft: ${types} (${units} total) • cost ${this.contract.formatBudget(this.contract.state.value)} • profit ${this.contract.formatBudget(profit)} • FY ${eta} • Active Operation`;
     this.readout("combo").textContent = `×${this.contract.comboMultiplier()}`;
     this.readout("objective").textContent =
       this.warChests.size === 2
@@ -705,7 +742,7 @@ export class Procurement3DGame {
     this.view?.setPlunger(this.charge);
     (
       this.root.querySelector('[data-action="authorize"]') as HTMLButtonElement
-    ).disabled = this.contract.state.value <= 0 || this.authorized;
+    ).disabled = (!this.options.practice && this.contract.state.value <= 0) || this.authorized;
   }
   private unlockAudio() {
     if (!this.audio && !this.muted) {
@@ -802,6 +839,6 @@ export class Procurement3DGame {
     this.renderer?.dispose();
     void this.audio?.close();
     this.root.remove();
-    currentRun.save();
+    if (!this.options.practice) currentRun.save();
   }
 }

@@ -200,3 +200,17 @@ describe("real Rapier playability", () => {
     expect(p.drainEvents()).toEqual([]);
   });
 });
+
+it('plays three simultaneous rigid bodies and drains only after the final ball', async () => {
+    const p = await create();
+    p.launch(.6);
+    expect(p.startMultiball()).toBe(3);
+    expect(p.extraBallPoses).toHaveLength(2);
+    p.setBall([0, .02, .65], [0, 0, 1]);
+    p.step(1 / 120, idle, false);
+    expect(p.activeBallCount).toBe(2);
+    expect(p.drainEvents().some(e => e.type === 'drain')).toBe(false);
+    p.reset();
+    expect(p.extraBallPoses).toHaveLength(0);
+    expect(p.state).toBe('ready');
+});
