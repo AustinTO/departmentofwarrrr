@@ -354,3 +354,7 @@
   text-align: center;
 }
 .daily-machine-timer[hidden] { display: none; }
+
+.hearing-mode { color: #f4d489; font-size: clamp(10px, 2.8vw, 13px); font-weight: 700; text-align: center; padding: 5px 2px; letter-spacing: .025em; }
+.machine-header button { min-height: 40px; }
+.bottom-line button { min-height: 48px; }

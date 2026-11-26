@@ -59,6 +59,8 @@ export class TableView {
   readonly table = new THREE.Group();
   readonly camera = new THREE.PerspectiveCamera(28, 9 / 16, 0.01, 10);
   readonly ball: THREE.Mesh;
+  private extraBalls: THREE.Mesh[] = [];
+  private readonly unitScale = new THREE.Vector3(1, 1, 1);
   readonly flippers = {} as Record<Side, THREE.Group>;
   private shadow: THREE.Mesh;
   private flashes = new Map<string, number>();
@@ -151,6 +153,12 @@ export class TableView {
     );
     this.ball.name = "Procurement ball";
     this.table.add(this.ball);
+    for (let i = 0; i < 2; i++) {
+      const mesh = this.ball.clone();
+      mesh.visible = false;
+      this.extraBalls.push(mesh);
+      this.table.add(mesh);
+    }
     this.shadow = new THREE.Mesh(
       new THREE.CircleGeometry(0.019, 24),
       new THREE.MeshBasicMaterial({
@@ -354,7 +362,7 @@ export class TableView {
       metalness: 0.08,
     });
     new THREE.TextureLoader().load(
-      "/assets/pinball/procurement-corruption-playfield.png",
+      `${import.meta.env.BASE_URL}assets/pinball/procurement-corruption-playfield.png`,
       (paintedSkin) => {
         paintedSkin.colorSpace = THREE.SRGBColorSpace;
         paintedSkin.anisotropy = 4;
@@ -880,6 +888,14 @@ export class TableView {
       .project(this.camera);
     return { x: ((p.x + 1) * width) / 2, y: ((1 - p.y) * height) / 2 };
   }
+  setModeLighting(mode: string, qualified: Set<string>) {
+    for (const [id, group] of this.featureAssemblies) {
+      const lit = qualified.has(id) || (mode === 'printer' && id === 'budget-printer') || (mode === 'no-bid' && id.startsWith('drop-'));
+      const light = this.featureLights.get(id);
+      if (light && lit) light.intensity = Math.max(light.intensity, 0.85);
+      group.visible = true;
+    }
+  }
   setTargets(ids: Set<string>) {
     for (const id of this.layout.bonusTargets.map((target) => target.id)) {
       const lamp = this.lamps.get(id);
@@ -891,6 +907,12 @@ export class TableView {
     this.ball.position.copy(physics.ballPosition);
     this.ball.quaternion.copy(physics.ballQuaternion);
     this.ball.visible = physics.state !== "drained";
+    const poses = physics.extraBallPoses;
+    this.extraBalls.forEach((mesh, i) => {
+      const pose = poses[i];
+      mesh.visible = !!pose;
+      if (pose) { mesh.position.copy(pose.position); mesh.quaternion.copy(pose.quaternion); }
+    });
     this.shadow.visible = this.ball.visible;
     this.shadow.position.set(this.ball.position.x, 0.002, this.ball.position.z);
     this.shadow.scale.setScalar(1 + this.ball.position.y * 3);
@@ -904,18 +926,18 @@ export class TableView {
       const light = this.bumperLights.get(id);
       if (light) light.intensity = THREE.MathUtils.lerp(light.intensity, 0.32, Math.min(1, dt * 8));
       const assembly = this.bumperAssemblies.get(id);
-      if (assembly) assembly.scale.lerp(new THREE.Vector3(1, 1, 1), Math.min(1, dt * 12));
+      if (assembly) assembly.scale.lerp(this.unitScale, Math.min(1, dt * 12));
       const sling = id.startsWith("sling-")
         ? this.slingBands.get(id.includes("--1") ? "sling--1" : "sling-1")
         : undefined;
-      if (sling) sling.scale.lerp(new THREE.Vector3(1, 1, 1), Math.min(1, dt * 18));
+      if (sling) sling.scale.lerp(this.unitScale, Math.min(1, dt * 18));
     }
     for (const group of this.teleporters.values()) {
       group.rotation.y += dt * 2.4;
-      group.scale.lerp(new THREE.Vector3(1, 1, 1), Math.min(1, dt * 5));
+      group.scale.lerp(this.unitScale, Math.min(1, dt * 5));
     }
     for (const [id, group] of this.featureAssemblies) {
-      group.scale.lerp(new THREE.Vector3(1, 1, 1), Math.min(1, dt * 10));
+      group.scale.lerp(this.unitScale, Math.min(1, dt * 10));
       if (id === "drop-bid" || id === "drop-review" || id === "drop-approve") {
         group.rotation.x = THREE.MathUtils.lerp(group.rotation.x, 0, Math.min(1, dt * 8));
       }

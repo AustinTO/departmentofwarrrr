@@ -22,9 +22,13 @@ export function worldPoint(p: Point) {
   return new Vector3(...p).applyQuaternion(tilt);
 }
 
+type BallTrack = { body: RAPIER.RigidBody; collider: number; cooldown: Map<string, number>; rampArmed: boolean; lastMotionAt: number; teleportLockedUntil: number; launchedAt: number };
 export class PinballPhysics {
   readonly world: RAPIER.World;
-  readonly ball: RAPIER.RigidBody;
+  private tracks: BallTrack[] = [];
+  get ball() { return this.tracks[0].body; }
+  get activeBallCount() { return this.state === 'playing' ? this.tracks.length : 0; }
+  get extraBallPoses() { return this.tracks.slice(1).map(t => ({ position: this.positionOf(t.body), quaternion: this.rotationOf(t.body) })); }
   private readonly queue = new RAPIER.EventQueue(true);
   private readonly colliderIds = new Map<number, Part>();
   private readonly bats = {} as Record<Side, RAPIER.RigidBody>;
@@ -34,13 +38,8 @@ export class PinballPhysics {
   };
   private angularSpeed = { left: 0, right: 0 };
   private events: PhysicsEvent[] = [];
-  private cooldown = new Map<string, number>();
   private time = 0;
-  private launchedAt = 0;
-  private rampArmed = false;
-  private lastMotionAt = 0;
   private unstuckSide = -1;
-  private teleportLockedUntil = 0;
   state: "ready" | "playing" | "drained" = "ready";
   private constructor(readonly layout: BoardLayout = APPROPRIATIONS_LAYOUT) {
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
@@ -122,8 +121,12 @@ export class PinballPhysics {
       );
       this.bats[side] = body;
     }
-    const p = worldPoint(TABLE.spawn);
-    this.ball = this.world.createRigidBody(
+    this.tracks.push(this.createBall(TABLE.spawn));
+    this.reset();
+  }
+  private createBall(position: Point): BallTrack {
+    const p = worldPoint(position);
+    const body = this.world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic()
         .setTranslation(p.x, p.y, p.z)
         .setCcdEnabled(true)
@@ -131,15 +134,26 @@ export class PinballPhysics {
         .setLinearDamping(0.025)
         .setAngularDamping(0.05),
     );
-    this.world.createCollider(
+    const collider = this.world.createCollider(
       RAPIER.ColliderDesc.ball(TABLE.radius)
         .setMass(TABLE.mass)
         .setFriction(0.12)
         .setRestitution(0.25)
         .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS),
-      this.ball,
+      body,
     );
-    this.reset();
+    return { body, collider: collider.handle, cooldown: new Map(), rampArmed: false, lastMotionAt: this.time, teleportLockedUntil: 0, launchedAt: -Infinity };
+  }
+  /** Add real dynamic bodies to the same table and flippers. A turn ends only after all drain. */
+  startMultiball(count = 3) {
+    if (this.state !== 'playing') return 0;
+    while (this.tracks.length < Math.min(3, count)) {
+      const side = this.tracks.length === 1 ? -1 : 1;
+      const track = this.createBall([side * 0.095, 0.05, 0.30]);
+      track.body.setLinvel(worldPoint([side * 0.18, 0.08, -1.6]), true);
+      this.tracks.push(track);
+    }
+    return this.tracks.length;
   }
   static async create(layout: BoardLayout = APPROPRIATIONS_LAYOUT) {
     initialized ??= RAPIER.init();
@@ -147,15 +161,24 @@ export class PinballPhysics {
     return new PinballPhysics(layout);
   }
   get ballPosition() {
-    const p = this.ball.translation();
+    return this.positionOf(this.ball);
+  }
+  private positionOf(body: RAPIER.RigidBody) {
+    const p = body.translation();
     return new Vector3(p.x, p.y, p.z).applyQuaternion(inverse);
   }
   get ballQuaternion() {
-    const q = this.ball.rotation();
+    return this.rotationOf(this.ball);
+  }
+  private rotationOf(body: RAPIER.RigidBody) {
+    const q = body.rotation();
     return inverse.clone().multiply(new Quaternion(q.x, q.y, q.z, q.w));
   }
   get velocity() {
-    const v = this.ball.linvel();
+    return this.velocityOf(this.ball);
+  }
+  private velocityOf(body: RAPIER.RigidBody) {
+    const v = body.linvel();
     return new Vector3(v.x, v.y, v.z).applyQuaternion(inverse);
   }
   setBall(position: Point, velocity: Point = [0, 0, 0]) {
@@ -164,14 +187,15 @@ export class PinballPhysics {
     this.ball.setLinvel(worldPoint(velocity), true);
     this.ball.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.state = "playing";
-    this.rampArmed = false;
-    this.lastMotionAt = this.time;
+    this.tracks[0].rampArmed = false;
+    this.tracks[0].lastMotionAt = this.time;
   }
   reset() {
+    for (const track of this.tracks.splice(1)) this.world.removeRigidBody(track.body);
     this.setBall(TABLE.spawn);
     this.ball.setBodyType(RAPIER.RigidBodyType.Fixed, true);
     this.state = "ready";
-    this.rampArmed = false;
+    this.tracks[0].rampArmed = false;
   }
   launch(power = 0.7) {
     if (this.state !== "ready") return false;
@@ -180,7 +204,7 @@ export class PinballPhysics {
       0,
       -(2.6 + Math.max(0, Math.min(1, power)) * 1.1),
     ]);
-    this.launchedAt = this.time;
+    this.tracks[0].launchedAt = this.time;
     this.events.push({ type: "launch", id: "plunger" });
     return true;
   }
@@ -217,15 +241,18 @@ export class PinballPhysics {
     this.world.step(this.queue);
     this.queue.drainCollisionEvents((a, b, started) => {
       if (!started || this.state !== "playing") return;
+      const track = this.tracks.find(t => t.collider === a || t.collider === b);
+      if (!track) return;
+      const body = track.body;
       const part = this.colliderIds.get(a) ?? this.colliderIds.get(b);
       if (!part || !["bumper", "target", "sensor", "sling"].includes(part.role)) return;
       const portal = this.layout.teleporters.find((entry) => entry.id === part.id);
       if (portal) {
-        if (this.time < this.teleportLockedUntil) return;
+        if (this.time < track.teleportLockedUntil) return;
         const exit = this.layout.teleporters.find((entry) => entry.id === portal.exitId)!;
-        const velocity = this.velocity;
-        this.ball.setTranslation(worldPoint([exit.x, 0.048, exit.z]), true);
-        this.ball.setLinvel(
+        const velocity = this.velocityOf(body);
+        body.setTranslation(worldPoint([exit.x, 0.048, exit.z]), true);
+        body.setLinvel(
           worldPoint([
             velocity.x * 0.84 + (exit.x > 0 ? -0.16 : 0.16),
             Math.max(velocity.y * 0.35, 0.10),
@@ -233,8 +260,8 @@ export class PinballPhysics {
           ]),
           true,
         );
-        this.teleportLockedUntil = this.time + 0.45;
-        this.lastMotionAt = this.time;
+        track.teleportLockedUntil = this.time + 0.45;
+        track.lastMotionAt = this.time;
         this.events.push({ type: "teleport", id: portal.id });
         return;
       }
@@ -242,17 +269,17 @@ export class PinballPhysics {
         // The Award scoop is a sensor plus kicker: never leave the ball inside
         // a visual hole without an explicit, playable eject trajectory.
         const award = this.layout.featureTargets.find((feature) => feature.id === "contract-award")!;
-        this.ball.setTranslation(worldPoint([award.x + 0.02, 0.075, award.z + 0.10]), true);
-        this.ball.setLinvel(worldPoint([0.28, 0.12, 0.95]), true);
-        this.lastMotionAt = this.time;
+        body.setTranslation(worldPoint([award.x + 0.02, 0.075, award.z + 0.10]), true);
+        body.setLinvel(worldPoint([0.28, 0.12, 0.95]), true);
+        track.lastMotionAt = this.time;
         this.events.push({ type: "hit", id: "contract-award" });
         return;
       }
-      if ((this.cooldown.get(part.id) ?? -1) > this.time) return;
-      this.cooldown.set(part.id, this.time + 0.16);
+      if ((track.cooldown.get(part.id) ?? -1) > this.time) return;
+      track.cooldown.set(part.id, this.time + 0.16);
       this.events.push({ type: "hit", id: part.id });
       if (part.role === "bumper" || part.role === "sling") {
-        const p = this.ballPosition;
+        const p = this.positionOf(body);
         const origin =
           part.role === "bumper"
             ? new Vector3(...part.position)
@@ -264,55 +291,64 @@ export class PinballPhysics {
             .normalize()
             .multiplyScalar(0.13);
         } else d.normalize().multiplyScalar(0.1);
-        this.ball.applyImpulse(d.applyQuaternion(tilt), true);
+        body.applyImpulse(d.applyQuaternion(tilt), true);
       }
     });
     if (this.state !== "playing") return;
-    const p = this.ballPosition;
-    for (const feature of this.layout.featureTargets) {
-      if (feature.kind !== "drop") continue;
-      if (p.distanceTo(new Vector3(feature.x, 0.02, feature.z)) < 0.032 && (this.cooldown.get(feature.id) ?? -1) <= this.time) {
-        this.cooldown.set(feature.id, this.time + 0.28);
-        this.events.push({ type: "hit", id: feature.id });
+    for (const track of [...this.tracks]) {
+      const body = track.body;
+      const p = this.positionOf(body);
+      for (const feature of this.layout.featureTargets) {
+        if (feature.kind !== "drop") continue;
+        if (p.distanceTo(new Vector3(feature.x, 0.02, feature.z)) < 0.032 && (track.cooldown.get(feature.id) ?? -1) <= this.time) {
+          track.cooldown.set(feature.id, this.time + 0.28);
+          this.events.push({ type: "hit", id: feature.id });
+        }
       }
-    }
-    if (p.x < -0.15 && p.z < -0.02 && p.z > -0.18 && p.y > 0.026)
-      this.rampArmed = true;
-    if (this.rampArmed && p.x > 0.1 && p.z > -0.16 && p.y > 0.075) {
-      this.events.push({ type: "ramp", id: "supplemental" });
-      this.rampArmed = false;
-    }
-    const v = this.ball.linvel(),
-      speed = Math.hypot(v.x, v.y, v.z);
-    if (speed > 0.085) this.lastMotionAt = this.time;
-    if (speed > 8)
-      this.ball.setLinvel(
-        { x: (v.x * 8) / speed, y: (v.y * 8) / speed, z: (v.z * 8) / speed },
-        true,
-      );
-    if (p.x > 0.232 && p.z < 0.27 && p.z > -0.38 && v.z > 0) {
-      this.ball.setTranslation({ x: 0.205, y: p.y, z: p.z }, true);
-      this.ball.setLinvel({ x: -0.35, y: Math.max(v.y, 0.02), z: -0.65 }, true);
-      this.lastMotionAt = this.time;
-    }
-    if (this.time - this.lastMotionAt > 2.4 && p.z < 0.58) {
-      this.unstuckSide *= -1;
-      this.ball.applyImpulse(
-        new Vector3(this.unstuckSide * 0.025, 0.008, -0.16).applyQuaternion(tilt),
-        true,
-      );
-      this.lastMotionAt = this.time;
-      this.events.push({ type: "unstuck", id: "marshal-nudge" });
-    }
-    if (p.z > 0.61 || p.y < -0.1 || Math.abs(p.x) > 0.4) {
-      if (ballSave && this.time - this.launchedAt < 8) {
-        this.reset();
-        this.events.push({ type: "save", id: "ball-save" });
-      } else {
-        this.state = "drained";
-        this.ball.setBodyType(RAPIER.RigidBodyType.Fixed, true);
-        this.events.push({ type: "drain", id: "drain" });
+      if (p.x < -0.15 && p.z < -0.02 && p.z > -0.18 && p.y > 0.026)
+        track.rampArmed = true;
+      if (track.rampArmed && p.x > 0.1 && p.z > -0.16 && p.y > 0.075) {
+        this.events.push({ type: "ramp", id: "supplemental" });
+        track.rampArmed = false;
       }
+      const v = body.linvel(),
+        speed = Math.hypot(v.x, v.y, v.z);
+      if (speed > 0.085) track.lastMotionAt = this.time;
+      if (speed > 8)
+        body.setLinvel(
+          { x: (v.x * 8) / speed, y: (v.y * 8) / speed, z: (v.z * 8) / speed },
+          true,
+        );
+      if (p.x > 0.232 && p.z < 0.27 && p.z > -0.38 && v.z > 0) {
+        body.setTranslation({ x: 0.205, y: p.y, z: p.z }, true);
+        body.setLinvel({ x: -0.35, y: Math.max(v.y, 0.02), z: -0.65 }, true);
+        track.lastMotionAt = this.time;
+      }
+      if (this.time - track.lastMotionAt > 2.4 && p.z < 0.58) {
+        this.unstuckSide *= -1;
+        body.applyImpulse(
+          new Vector3(this.unstuckSide * 0.025, 0.008, -0.16).applyQuaternion(tilt),
+          true,
+        );
+        track.lastMotionAt = this.time;
+        this.events.push({ type: "unstuck", id: "marshal-nudge" });
+      }
+      if (p.z > 0.61 || p.y < -0.1 || Math.abs(p.x) > 0.4) {
+        if (this.tracks.length > 1) {
+          this.tracks.splice(this.tracks.indexOf(track), 1);
+          this.world.removeRigidBody(body);
+          continue;
+        }
+        if (ballSave && this.time - track.launchedAt < 8) {
+          this.reset();
+          this.events.push({ type: "save", id: "ball-save" });
+        } else {
+          this.state = "drained";
+          body.setBodyType(RAPIER.RigidBodyType.Fixed, true);
+          this.events.push({ type: "drain", id: "drain" });
+        }
+      }
+
     }
   }
   drainEvents() {

@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { PinballPhysics, type Side } from "./PinballPhysics";
 import { TableView } from "./TableView";
 import { ProcurementSystem } from "../game/ProcurementSystem";
-import { WeaponType } from "../game/config";
+import { weaponForShot, modeNames, type HearingMode } from "./ShotRewards";
+import { arcadePreferences, pulseHaptic } from "../managers/ArcadePreferences";
 import { currentRun } from "../state/RunState";
 import { PINBALL_BOARDS, PINBALL_BOARD_ORDER, type PinballBoardId } from "../game/PinballBoards";
 import { resolveBoardLayout } from "./table";
@@ -46,6 +47,13 @@ export class Procurement3DGame {
   private elapsed = 0;
   private comboExpiry = 0;
   private debug = false;
+  private mode?: HearingMode;
+  private modeUntil = 0;
+  private completedModes = new Set<HearingMode>();
+  private lastPortal?: string;
+  private lastHudRefresh = -Infinity;
+  private qualityDpr = Math.min(devicePixelRatio, 1.5);
+  private lastQualityCheck = 0;
   private audio?: AudioContext;
   private muted = false;
   private switchingBoard = false;
@@ -65,7 +73,7 @@ export class Procurement3DGame {
     this.root.innerHTML = `
           <div class="machine-shell">
             <header class="machine-header"><div class="agency-line"><span class="agency-seal">★</span><span>DEPARTMENT OF WARRR <small>PROCUREMENT DIVISION</small></span><button data-action="board" aria-label="Select procurement board">BOARD</button><button data-action="camera" aria-label="Show 3D camera angle">◎</button><button data-action="pause" aria-label="Pause game">Ⅱ</button><button data-action="sound" aria-label="Mute sound">♪</button></div><div class="board-menu" hidden></div>
-              <div class="scoreboard"><div><span>CONTRACT VALUE</span><strong data-readout="budget">$0</strong></div><div><span>DELIVERY DELAY</span><strong data-readout="delay">+0.0 YR</strong></div><div><span>REQUIREMENTS</span><strong data-readout="balls">● ● ●</strong></div></div><div class="daily-machine-timer" data-readout="timer" hidden></div><div class="contract-preview" data-readout="preview"></div><div class="board-rule" data-readout="board-rule"></div>
+              <div class="scoreboard"><div><span>CONTRACT VALUE</span><strong data-readout="budget">$0</strong></div><div><span>DELIVERY DELAY</span><strong data-readout="delay">+0.0 YR</strong></div><div><span>REQUIREMENTS</span><strong data-readout="balls">● ● ●</strong></div></div><div class="daily-machine-timer" data-readout="timer" hidden></div><div class="contract-preview" data-readout="preview"></div><div class="board-rule" data-readout="board-rule"></div><div class="hearing-mode" data-readout="mode">SHOOT AWARD • BLOCK II / RAMP • HYDRA / CLASSIFIED • RAILGUN / SPINNER • SEEKER</div>
             </header>
             <div class="table-viewport" aria-label="Touch lower left or right playfield to flip. Drag the plunger down to launch."><div class="table-caption"><span>● LIVE HEARING</span><span data-readout="objective">LIGHT SUPPLEMENTAL RAMP</span></div><div class="load-message">Opening the hearing…</div><output class="debug-readout" hidden></output><span class="plunger-hint" aria-hidden="true">PULL ↓</span><div class="touch-hints" aria-hidden="true"><span>TOUCH TO FLIP</span><span>TOUCH TO FLIP</span></div></div>
             <footer class="machine-footer"><div class="mission-strip"><span class="mission-light"></span><p data-readout="status">Pull the plunger down. Touch either lower side to flip.</p><span data-readout="combo">×1</span></div>
@@ -95,7 +103,7 @@ export class Procurement3DGame {
       alpha: false,
       powerPreference: "high-performance",
     });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    this.renderer.setPixelRatio(this.qualityDpr);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.28;
@@ -245,7 +253,7 @@ export class Procurement3DGame {
           .addEventListener("click", () => this.togglePause(), { signal });
         this.root
           .querySelector('[data-action="camera"]')!
-          .addEventListener("click", () => this.view?.cameraAction(), { signal });
+          .addEventListener("click", () => { if (this.physics?.state !== "playing" && !arcadePreferences.reducedMotion) this.view?.cameraAction(); }, { signal });
     this.root.querySelector('[data-action="sound"]')!.addEventListener(
       "click",
       (e) => {
@@ -461,6 +469,15 @@ export class Procurement3DGame {
     );
   }
 
+  private activateMode(mode: HearingMode, seconds: number) {
+    if (this.mode === mode || this.completedModes.has(mode)) return;
+    this.completedModes.add(mode);
+    this.mode = mode;
+    this.modeUntil = this.elapsed + seconds;
+    this.say(modeNames[mode] + " • MODE ACTIVE");
+    this.tone(980, 0.22);
+    pulseHaptic(24);
+  }
   private processEvents() {
     for (const e of this.physics!.drainEvents()) {
       if (e.type === "launch") {
@@ -477,6 +494,8 @@ export class Procurement3DGame {
       }
       if (e.type === "teleport") {
         this.view!.teleport(e.id);
+        if (this.lastPortal && this.lastPortal !== e.id) this.activateMode("revolving-door", 20);
+        this.lastPortal = e.id;
         this.say("CLASSIFIED TRANSFER • Ball rerouted through a black ledger.");
         this.tone(720, 0.18);
       }
@@ -504,6 +523,7 @@ export class Procurement3DGame {
       }
       if (e.type === "hit" || e.type === "ramp") {
         this.view!.hit(e.id);
+        pulseHaptic(e.type === "ramp" ? 18 : 5);
         this.comboExpiry = this.elapsed + 6;
         if (e.id.startsWith("sling")) {
           this.tone(260, 0.04);
@@ -525,6 +545,7 @@ export class Procurement3DGame {
         }
         if (e.id === "budget-printer") {
           this.printerHits++;
+          if (this.printerHits >= 5) this.activateMode("printer", 20);
           value = 2e9 * this.printerHits;
           label = this.printerHits >= 5 ? "UNLIMITED FUNDING LIT" : `BUDGET PRINTER ${this.printerHits}/5`;
         }
@@ -535,11 +556,16 @@ export class Procurement3DGame {
         }
         if (e.id === "war-chest-left" || e.id === "war-chest-right") {
           this.warChests.add(e.id);
+          if (this.warChests.size === 2 && !this.completedModes.has("multiball")) {
+            this.physics!.startMultiball(3);
+            this.activateMode("multiball", 30);
+          }
           value = 3e9;
           label = this.warChests.size === 2 ? "WAR CHESTS FILLED — MULTIBALL QUALIFIED" : "WAR CHEST FILLED";
         }
         if (["drop-bid", "drop-review", "drop-approve"].includes(e.id)) {
           this.dropBank.add(e.id);
+          if (this.dropBank.size === 3) this.activateMode("no-bid", 25);
           value = 1e9;
           label = this.dropBank.size === 3 ? "NO-BID CONTRACT RAMP LIT" : "PROCUREMENT BANK HIT";
         }
@@ -558,11 +584,13 @@ export class Procurement3DGame {
         if (e.id === "classified") {
           value = 4e9;
           label = "CLASSIFIED ADDENDUM";
+          this.activateMode("audit", 20);
           delay = 0.25;
         }
         if (e.id === "black-budget") {
           value = 5e9;
           label = "BLACK BUDGET UNLOCKED";
+          this.activateMode("audit", 20);
           delay = 0.3;
         }
         if (e.id === "audit") {
@@ -580,7 +608,6 @@ export class Procurement3DGame {
           this.view!.setTargets(this.targets);
         }
         if (e.type === "ramp") {
-          this.view!.cameraAction();
           value = this.dropBank.size === 3 ? 25e9 : this.targets.size === 3 ? 18e9 : 8e9;
           delay = 0.4;
           label =
@@ -588,6 +615,13 @@ export class Procurement3DGame {
           this.targets.clear();
           this.dropBank.clear();
           this.view!.setTargets(this.targets);
+        }
+        if (value > 0 && this.mode && this.elapsed < this.modeUntil) {
+          if (this.mode === "printer") value *= 1.5;
+          if (this.mode === "no-bid" && e.type === "ramp") value *= 2;
+          if (this.mode === "audit" && e.id === "black-budget") value *= 2;
+          if (this.mode === "revolving-door" && e.id === "contract-award") value *= 2;
+          if (this.mode === "multiball" && this.physics!.activeBallCount > 1) value *= 1.5;
         }
         const result = this.contract.applyBumper({
           id: e.id,
@@ -598,15 +632,16 @@ export class Procurement3DGame {
           value,
           delay,
           color: 0xffcc66,
-          weapon: WeaponType.INTERCEPTOR,
+          weapon: weaponForShot(e.id, e.type === "ramp"),
           quantity: value < 0 ? 0 : e.type === "ramp" ? 8 : 1,
           outcome: value < 0 ? "efficiency" : "inflate",
           badgeFrame: 0,
         });
         if (this.contract.claimEmergencyMultiball()) {
-          const extra = Math.min(2, 5 - this.balls);
-          this.balls += extra;
-          this.say(`${label} • ${extra} additional requirement${extra === 1 ? "" : "s"} authorized`);
+          if (!this.completedModes.has("multiball")) {
+            this.physics!.startMultiball(3);
+            this.activateMode("multiball", 30);
+          }
         }
         this.lockBoardSelection();
         this.say(
@@ -620,6 +655,10 @@ export class Procurement3DGame {
     }
   }
   private refresh() {
+    const mode = this.mode && this.elapsed < this.modeUntil ? this.mode : undefined;
+    const live = this.physics?.activeBallCount ?? 0;
+    this.readout("mode").textContent = mode ? `${modeNames[mode]} • ${Math.ceil(this.modeUntil - this.elapsed)}s • ${live} IN PLAY` : "AWARD: BLOCK II • RAMP: HYDRA • CLASSIFIED: RAILGUN • SPINNER: SEEKER";
+    this.view?.setModeLighting(mode ?? "", new Set([...this.warChests, ...this.dropBank]));
     const timer = this.readout('timer') as HTMLElement;
     const deadline = this.options.maxActiveSeconds;
     timer.hidden = !deadline;
@@ -697,9 +736,10 @@ export class Procurement3DGame {
   }
   private frame = (now: number) => {
     if (this.disposed || !this.physics || !this.view || !this.renderer) return;
-    const dt = Math.min((now - this.lastTime) / 1000, 0.05);
+    const rawDelta = Math.max(0, (now - this.lastTime) / 1000);
+    const dt = Math.min(rawDelta, 0.05);
     this.lastTime = now;
-    this.metricFrames.push(dt * 1000);
+    this.metricFrames.push(rawDelta * 1000);
     if (this.metricFrames.length > 600) this.metricFrames.shift();
     if (!this.paused && !this.authorized && this.balls > 0) {
       this.elapsed += dt;
@@ -707,6 +747,7 @@ export class Procurement3DGame {
         this.closeTimedHearing();
       }
       if (this.balls > 0) {
+        if (this.mode && this.elapsed >= this.modeUntil) this.mode = undefined;
         if (this.elapsed > this.comboExpiry) this.contract.state.combo = 0;
         if (
           this.keys.has(" ") &&
@@ -728,7 +769,15 @@ export class Procurement3DGame {
     }
     this.view.sync(this.physics, dt);
     this.view.debug(this.physics, this.debug);
-    this.refresh();
+    if (now - this.lastHudRefresh >= 100) { this.refresh(); this.lastHudRefresh = now; }
+    this.view.setPlunger(this.charge);
+    if (!this.paused && now - this.lastQualityCheck > 4000 && this.metricFrames.length > 90) {
+      this.lastQualityCheck = now;
+      const recent = this.metricFrames.slice(-90);
+      const average = recent.reduce((a, b) => a + b, 0) / recent.length;
+      if (average > 24 && this.qualityDpr > 0.75) { this.qualityDpr = Math.max(0.75, this.qualityDpr - 0.25); this.renderer.setPixelRatio(this.qualityDpr); this.resize(); }
+      if (average > 30) this.renderer.shadowMap.enabled = false;
+    }
     this.renderer.render(this.view.scene, this.view.camera);
     const out = this.root.querySelector<HTMLOutputElement>(".debug-readout")!;
     out.hidden = !this.debug;
