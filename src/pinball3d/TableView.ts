@@ -74,6 +74,14 @@ export class TableView {
   private featureAssemblies = new Map<string, THREE.Group>();
   private featureLights = new Map<string, THREE.PointLight>();
   private featureKinds = new Map<string, string>();
+  private runwayLamps: THREE.MeshStandardMaterial[] = [];
+  private trailMeshes: THREE.Mesh[] = [];
+  private trailPositions: THREE.Vector3[] = [];
+  private sparks: Array<{ mesh: THREE.Mesh; vel: THREE.Vector3; life: number; maxLife: number }> = [];
+  private cameraShake = 0;
+  private nudgeOffset = new THREE.Vector3();
+  private chasePhase = 0;
+  private comboLevel = 1;
   constructor(readonly layout: BoardLayout = APPROPRIATIONS_LAYOUT) {
     this.scene.background = new THREE.Color("#08251d");
     this.table.rotation.x = TABLE.tilt;
@@ -151,6 +159,38 @@ export class TableView {
     );
     this.ball.name = "Procurement ball";
     this.table.add(this.ball);
+    // Ball comet trail
+    const trailGeo = new THREE.SphereGeometry(TABLE.radius * 0.72, 10, 8);
+    for (let i = 0; i < 10; i++) {
+      const m = new THREE.Mesh(
+        trailGeo,
+        new THREE.MeshBasicMaterial({
+          color: i % 2 === 0 ? "#8cf6ff" : "#f6d569",
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+        }),
+      );
+      m.visible = false;
+      this.table.add(m);
+      this.trailMeshes.push(m);
+      this.trailPositions.push(new THREE.Vector3());
+    }
+    // Pooled 3D impact sparks
+    const sparkGeo = new THREE.OctahedronGeometry(0.0055, 0);
+    for (let i = 0; i < 24; i++) {
+      const mesh = new THREE.Mesh(
+        sparkGeo,
+        new THREE.MeshBasicMaterial({
+          color: i % 2 === 0 ? "#ffe58a" : "#78f5e8",
+          transparent: true,
+          opacity: 0,
+        }),
+      );
+      mesh.visible = false;
+      this.table.add(mesh);
+      this.sparks.push({ mesh, vel: new THREE.Vector3(), life: 0, maxLife: 0.35 });
+    }
     this.shadow = new THREE.Mesh(
       new THREE.CircleGeometry(0.019, 24),
       new THREE.MeshBasicMaterial({
@@ -822,36 +862,85 @@ export class TableView {
         );
         lamp.position.set(side * (0.292 - i * 0.012), 0.048, -0.40 + i * 0.105);
         this.table.add(lamp);
+        this.runwayLamps.push(lampMaterial);
       }
+    }
+  }
+  setComboLevel(multiplier: number) {
+    this.comboLevel = Math.max(1, multiplier);
+  }
+  shake(amount: number) {
+    this.cameraShake = Math.min(0.028, Math.max(this.cameraShake, amount));
+  }
+  nudgeVisual(direction: "left" | "right" | "up") {
+    this.nudgeOffset.set(
+      direction === "left" ? -0.018 : direction === "right" ? 0.018 : 0,
+      0,
+      direction === "up" ? -0.016 : -0.008,
+    );
+    this.shake(0.016);
+  }
+  private spawnSparks(origin: THREE.Vector3, count = 8) {
+    let spawned = 0;
+    for (const s of this.sparks) {
+      if (s.life > 0) continue;
+      s.mesh.position.copy(origin);
+      s.mesh.position.y = Math.max(0.025, origin.y + 0.012);
+      const angle = (spawned / count) * Math.PI * 2 + Math.random() * 0.6;
+      const speed = 0.28 + Math.random() * 0.36;
+      s.vel.set(Math.cos(angle) * speed, 0.24 + Math.random() * 0.28, Math.sin(angle) * speed);
+      s.maxLife = 0.28 + Math.random() * 0.16;
+      s.life = s.maxLife;
+      s.mesh.visible = true;
+      s.mesh.scale.setScalar(1);
+      (s.mesh.material as THREE.MeshBasicMaterial).opacity = 0.95;
+      spawned++;
+      if (spawned >= count) break;
     }
   }
   hit(id: string) {
     this.flashes.set(id, 1);
     const assembly = this.bumperAssemblies.get(id);
-    if (assembly) assembly.scale.setScalar(1.15);
+    if (assembly) {
+      assembly.scale.setScalar(1.18);
+      this.spawnSparks(assembly.position, 9);
+      this.shake(0.011);
+    }
     const light = this.bumperLights.get(id);
-    if (light) light.intensity = 2.5;
+    if (light) light.intensity = 2.8;
     const sling = id.startsWith("sling-")
       ? this.slingBands.get(id.includes("--1") ? "sling--1" : "sling-1")
       : undefined;
-    if (sling) sling.scale.set(1.08, 0.72, 1.08);
+    if (sling) {
+      sling.scale.set(1.08, 0.72, 1.08);
+      this.spawnSparks(this.ball.position, 5);
+    }
     const feature = this.featureAssemblies.get(id);
     if (feature) {
-      feature.scale.setScalar(1.22);
+      feature.scale.setScalar(1.24);
+      this.spawnSparks(feature.position, 8);
+      this.shake(0.009);
       if (id === "drop-bid" || id === "drop-review" || id === "drop-approve") {
         feature.rotation.x = -0.95;
       }
       if (this.featureKinds.get(id) === "spinner") feature.rotation.y += 1.5;
     }
     const featureLight = this.featureLights.get(id);
-    if (featureLight) featureLight.intensity = 2.2;
+    if (featureLight) featureLight.intensity = 2.4;
   }
   teleport(id: string) {
     const entry = this.teleporters.get(id);
     const exitId = this.layout.teleporters.find((portal) => portal.id === id)?.exitId;
     const exit = exitId ? this.teleporters.get(exitId) : undefined;
-    if (entry) entry.scale.setScalar(1.65);
-    if (exit) exit.scale.setScalar(1.35);
+    if (entry) {
+      entry.scale.setScalar(1.65);
+      this.spawnSparks(entry.position, 10);
+    }
+    if (exit) {
+      exit.scale.setScalar(1.35);
+      this.spawnSparks(exit.position, 10);
+    }
+    this.shake(0.014);
   }
   setPlunger(charge: number) {
     this.plunger.position.z = 0.565 + charge * 0.045;
@@ -870,8 +959,15 @@ export class TableView {
       this.camera.lookAt(0, 0.12, -0.20);
     } else {
       this.camera.position.lerp(new THREE.Vector3(0, 1.85, 1.65), Math.min(1, dt * 5));
+      if (this.cameraShake > 0.0005) {
+        this.camera.position.x += (Math.random() - 0.5) * this.cameraShake;
+        this.camera.position.y += (Math.random() - 0.5) * this.cameraShake * 0.6;
+        this.cameraShake = Math.max(0, this.cameraShake - dt * 0.085);
+      }
       this.camera.lookAt(0, 0.02, -0.06);
     }
+    this.nudgeOffset.lerp(new THREE.Vector3(0, 0, 0), Math.min(1, dt * 16));
+    this.table.position.copy(this.nudgeOffset);
   }
   plungerScreen(width: number, height: number) {
     this.table.updateMatrixWorld(true);
@@ -894,6 +990,44 @@ export class TableView {
     this.shadow.visible = this.ball.visible;
     this.shadow.position.set(this.ball.position.x, 0.002, this.ball.position.z);
     this.shadow.scale.setScalar(1 + this.ball.position.y * 3);
+    // Update ball comet trail
+    const speed = physics.velocity.length();
+    const showTrail = this.ball.visible && physics.state === "playing" && speed > 0.45;
+    for (let i = this.trailPositions.length - 1; i > 0; i--) {
+      this.trailPositions[i].copy(this.trailPositions[i - 1]);
+    }
+    this.trailPositions[0].copy(this.ball.position);
+    for (let i = 0; i < this.trailMeshes.length; i++) {
+      const m = this.trailMeshes[i];
+      m.visible = showTrail;
+      if (!showTrail) continue;
+      m.position.copy(this.trailPositions[i]);
+      const t = 1 - i / this.trailMeshes.length;
+      m.scale.setScalar(0.32 + t * 0.58);
+      (m.material as THREE.MeshBasicMaterial).opacity = t * Math.min(0.45, speed * 0.18);
+    }
+    // Update 3D spark bursts
+    for (const s of this.sparks) {
+      if (s.life <= 0) continue;
+      s.life -= dt;
+      if (s.life <= 0) {
+        s.mesh.visible = false;
+        continue;
+      }
+      s.vel.y -= 1.8 * dt;
+      s.mesh.position.addScaledVector(s.vel, dt);
+      s.mesh.rotation.x += dt * 10;
+      s.mesh.rotation.y += dt * 12;
+      const ratio = s.life / s.maxLife;
+      s.mesh.scale.setScalar(0.35 + ratio * 0.85);
+      (s.mesh.material as THREE.MeshBasicMaterial).opacity = ratio;
+    }
+    // Animate runway chase lights proportional to combo multiplier
+    this.chasePhase += dt * (2.6 + this.comboLevel * 1.4);
+    for (let i = 0; i < this.runwayLamps.length; i++) {
+      const wave = 0.5 + 0.5 * Math.sin(this.chasePhase - (i % 5) * 0.85);
+      this.runwayLamps[i].emissiveIntensity = 0.35 + wave * (0.95 + this.comboLevel * 0.28);
+    }
     for (const side of ["left", "right"] as Side[])
       this.flippers[side].rotation.y = physics.flipperAngles[side];
     for (const [id, intensity] of this.flashes) {

@@ -1,0 +1,34 @@
+.campaign-dialog {
+  box-sizing: border-box;
+  width: min(440px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 24px;
+  color: #e7f6fa;
+  background: #101e2a;
+  border: 1px solid #70c8ce;
+  border-radius: 12px;
+  font: 16px/1.45 system-ui, sans-serif;
+  color-scheme: dark;
+  touch-action: pan-y;
+}
+.campaign-dialog::backdrop { background: #02070de0; }
+.campaign-dialog h2 { margin: 0; }
+.campaign-dialog p { margin: 8px 0 22px; color: #bfd3de; }
+.campaign-dialog label { display: block; margin-bottom: 6px; }
+.campaign-dialog input,
+.campaign-dialog button {
+  box-sizing: border-box;
+  min-height: 46px;
+  padding: 8px 12px;
+  color: inherit;
+  font: inherit;
+  border: 1px solid #527486;
+  border-radius: 5px;
+  background: #09141e;
+}
+.campaign-dialog input { width: 100%; }
+.campaign-presets,
+.campaign-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.campaign-actions { justify-content: flex-end; margin-top: 24px; }
+.campaign-actions button[value="start"] { background: #186775; border-color: #8ef1e9; }

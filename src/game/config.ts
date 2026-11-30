@@ -276,5 +276,17 @@ export const DOCTRINES: Doctrine[] = [
         name: 'OVERMATCH INITIATIVE',
         description: 'Explosion radius +50%, but munitions and contracts cost 30% more.',
         effect: { costMultiplier: 1.3, explosionRadius: 1.5 }
+    },
+    {
+        id: 'skunkworks_black_ops',
+        name: 'SKUNKWORKS BLACK OPS',
+        description: 'Classified markups: +45% contractor profit and +25% blast radius, but munitions cost 60% more.',
+        effect: { costMultiplier: 1.6, profitMargin: 1.45, explosionRadius: 1.25 }
+    },
+    {
+        id: 'precision_restraint',
+        name: 'PRECISION RESTRAINT ACT',
+        description: 'Oversight compromise: munitions cost 25% less, production is 25% faster, and readiness recovers 25% faster.',
+        effect: { costMultiplier: 0.75, productionSpeed: 1.25, readinessMultiplier: 1.25, threatFrequency: 0.9 }
     }
 ];

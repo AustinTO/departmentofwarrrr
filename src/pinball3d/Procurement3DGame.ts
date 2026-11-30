@@ -6,6 +6,7 @@ import { WeaponType } from "../game/config";
 import { currentRun } from "../state/RunState";
 import { PINBALL_BOARDS, PINBALL_BOARD_ORDER, type PinballBoardId } from "../game/PinballBoards";
 import { resolveBoardLayout } from "./table";
+import { synthSfx } from "../managers/SynthSfx";
 import "./pinball.css";
 
 export interface Procurement3DOptions {
@@ -42,10 +43,13 @@ export class Procurement3DGame {
   private elapsed = 0;
   private comboExpiry = 0;
   private debug = false;
-  private audio?: AudioContext;
   private muted = false;
   private switchingBoard = false;
   private boardSwitchToken = 0;
+  private prevFlippers = { left: false, right: false };
+  private nudgeCount = 0;
+  private lastNudgeAt = -10;
+  private tiltUntil = 0;
   private layout = resolveBoardLayout(currentRun.selectedBoard);
   private resizeObserver?: ResizeObserver;
   private readonly metricFrames: number[] = [];
@@ -57,10 +61,10 @@ export class Procurement3DGame {
     this.root.setAttribute("aria-label", "Appropriations pinball");
     this.root.innerHTML = `
           <div class="machine-shell">
-            <header class="machine-header"><div class="agency-line"><span class="agency-seal">★</span><span>DEPARTMENT OF WARRR <small>PROCUREMENT DIVISION</small></span><button data-action="board" aria-label="Select procurement board">BOARD</button><button data-action="camera" aria-label="Show 3D camera angle">◎</button><button data-action="pause" aria-label="Pause game">Ⅱ</button><button data-action="sound" aria-label="Mute sound">♪</button></div><div class="board-menu" hidden></div>
+            <header class="machine-header"><div class="agency-line"><span class="agency-seal">★</span><span>DEPARTMENT OF WARRR <small>PROCUREMENT DIVISION</small></span><button data-action="board" aria-label="Select procurement board">BOARD</button><button data-action="nudge" aria-label="Nudge table" title="Nudge table (W / Shift)">⇄</button><button data-action="camera" aria-label="Show 3D camera angle">◎</button><button data-action="pause" aria-label="Pause game">Ⅱ</button><button data-action="sound" aria-label="Mute sound">♪</button></div><div class="board-menu" hidden></div>
               <div class="scoreboard"><div><span>CONTRACT VALUE</span><strong data-readout="budget">$0</strong></div><div><span>DELIVERY DELAY</span><strong data-readout="delay">+0.0 YR</strong></div><div><span>REQUIREMENTS</span><strong data-readout="balls">● ● ●</strong></div></div><div class="contract-preview" data-readout="preview"></div><div class="board-rule" data-readout="board-rule"></div>
             </header>
-            <div class="table-viewport" aria-label="Touch lower left or right playfield to flip. Drag the plunger down to launch."><div class="table-caption"><span>● LIVE HEARING</span><span data-readout="objective">LIGHT SUPPLEMENTAL RAMP</span></div><div class="load-message">Opening the hearing…</div><output class="debug-readout" hidden></output><span class="plunger-hint" aria-hidden="true">PULL ↓</span><div class="touch-hints" aria-hidden="true"><span>TOUCH TO FLIP</span><span>TOUCH TO FLIP</span></div></div>
+            <div class="table-viewport" aria-label="Touch lower left or right playfield to flip. Drag the plunger down to launch."><div class="table-caption"><span>● LIVE HEARING</span><span data-readout="objective">LIGHT SUPPLEMENTAL RAMP</span></div><div class="load-message">Opening the hearing…</div><output class="debug-readout" hidden></output><div class="callout-layer" aria-hidden="true"></div><div class="plunger-gauge" hidden><span class="plunger-gauge-fill"></span></div><span class="plunger-hint" aria-hidden="true">PULL ↓</span><div class="touch-flippers"><button type="button" data-flipper="left" aria-label="Left flipper">LEFT FLIP</button><button type="button" data-flipper="right" aria-label="Right flipper">RIGHT FLIP</button></div></div>
             <footer class="machine-footer"><div class="mission-strip"><span class="mission-light"></span><p data-readout="status">Pull the plunger down. Touch either lower side to flip.</p><span data-readout="combo">×1</span></div>
               <div class="bottom-line"><button data-action="discard">Discard draft &amp; exit</button><button data-action="authorize">Authorize ↗</button></div>
             </footer><div class="machine-dialog" hidden></div>
@@ -136,8 +140,10 @@ export class Procurement3DGame {
     this.root.addEventListener(
       "pointerdown",
       (e) => {
+        const target = e.target as HTMLElement;
+        const flipper = target.dataset.flipper;
         if (
-          (e.target as HTMLElement).tagName !== "CANVAS" ||
+          (!flipper && target.tagName !== "CANVAS") ||
           this.paused ||
           this.authorized ||
           !this.view ||
@@ -149,7 +155,9 @@ export class Procurement3DGame {
         const localX = e.clientX - rect.left,
           localY = e.clientY - rect.top;
         let control: Control | undefined;
-        if (
+        if (flipper === "left" || flipper === "right") {
+          control = flipper;
+        } else if (
           this.physics.state === "ready" &&
           !this.plungerDrag &&
           Math.abs(localX - knob.x) < 32 &&
@@ -208,6 +216,12 @@ export class Procurement3DGame {
           this.unlockAudio();
         }
         if (e.repeat) return;
+        if (key === "w" || key === "arrowup" || key === "shift") {
+          e.preventDefault();
+          this.nudgeTable("up");
+        }
+        if (key === "z") this.nudgeTable("left");
+        if (key === "/") this.nudgeTable("right");
         if (key === "escape" || key === "p") this.togglePause();
         if (key === "f2") {
           e.preventDefault();
@@ -234,6 +248,9 @@ export class Procurement3DGame {
       { signal },
     );
         this.root
+          .querySelector('[data-action="nudge"]')!
+          .addEventListener("click", () => this.nudgeTable("up"), { signal });
+        this.root
           .querySelector('[data-action="pause"]')!
           .addEventListener("click", () => this.togglePause(), { signal });
         this.root
@@ -243,6 +260,7 @@ export class Procurement3DGame {
       "click",
       (e) => {
         this.muted = !this.muted;
+        synthSfx.setMuted(this.muted);
         (e.currentTarget as HTMLElement).textContent = this.muted ? "♪̸" : "♪";
         (e.currentTarget as HTMLElement).setAttribute(
           "aria-label",
@@ -436,30 +454,80 @@ export class Procurement3DGame {
       "Visit McLean ↗",
       () => (this.options.onAuthorize ?? this.options.onExit)(),
     );
-    this.tone(880, 0.3);
+    synthSfx.play("pinball_authorize");
+  }
+  private nudgeTable(direction: "left" | "right" | "up") {
+    if (this.paused || this.authorized || !this.physics || !this.view) return;
+    if (this.physics.state !== "playing") return;
+    if (this.elapsed < this.tiltUntil) return;
+    if (this.elapsed - this.lastNudgeAt > 6) this.nudgeCount = 0;
+    this.lastNudgeAt = this.elapsed;
+    this.nudgeCount++;
+    if (this.nudgeCount >= 3) {
+      this.tiltUntil = this.elapsed + 2.2;
+      this.nudgeCount = 0;
+      this.view.shake(0.025);
+      synthSfx.play("pinball_tilt");
+      this.say("ETHICS TILT! Flippers locked during subcommittee recess.");
+      this.spawnCallout("ETHICS TILT!", "tilt");
+      return;
+    }
+    this.physics.nudge(direction);
+    this.view.nudgeVisual(direction);
+    synthSfx.play("pinball_nudge");
+    if (this.nudgeCount === 2) {
+      this.say("TILT WARNING • One more shove triggers an Ethics Recess.");
+      this.spawnCallout("TILT WARNING", "warn");
+    } else {
+      this.say("LOBBYIST NUDGE • Table adjusted.");
+    }
+  }
+  private spawnCallout(text: string, variant: "normal" | "jackpot" | "warn" | "tilt" = "normal") {
+    const layer = this.root.querySelector<HTMLElement>(".callout-layer");
+    if (!layer) return;
+    const node = document.createElement("div");
+    node.className = `pinball-callout pinball-callout--${variant}`;
+    node.textContent = text;
+    layer.append(node);
+    window.setTimeout(() => node.remove(), 1150);
+  }
+  private weaponForFeature(id: string, isRamp: boolean): WeaponType {
+    const unlocked = currentRun.availableWeapons();
+    const pick = (...candidates: WeaponType[]) =>
+      candidates.find((w) => unlocked.includes(w)) ?? WeaponType.INTERCEPTOR;
+    if (isRamp) return pick(WeaponType.INTERCEPTOR_BLOCK_II, WeaponType.INTERCEPTOR);
+    if (id === "black-budget" || id === "classified") return pick(WeaponType.RAILGUN, WeaponType.INTERCEPTOR_BLOCK_II, WeaponType.INTERCEPTOR);
+    if (id === "budget-printer") return pick(WeaponType.HYDRA, WeaponType.INTERCEPTOR_BLOCK_II, WeaponType.INTERCEPTOR);
+    if (id === "war-chest-left" || id === "war-chest-right") return pick(WeaponType.SEEKER, WeaponType.HYDRA, WeaponType.INTERCEPTOR_BLOCK_II);
+    if (id === "contract-award") return pick(WeaponType.INTERCEPTOR_BLOCK_II, WeaponType.INTERCEPTOR);
+    return WeaponType.INTERCEPTOR;
   }
   private processEvents() {
     for (const e of this.physics!.drainEvents()) {
       if (e.type === "launch") {
         this.say("Requirement filed. Aim for the committee targets.");
-        this.tone(330, 0.08);
+        synthSfx.play("pinball_launch");
       }
       if (e.type === "save") {
         this.say("GRACE PERIOD • Saved. Pull the plunger to refile.");
-        this.tone(440, 0.15);
+        this.spawnCallout("BALL SAVED", "normal");
+        synthSfx.play("pinball_target", 1.1);
       }
       if (e.type === "unstuck") {
         this.say("MARSHAL NUDGE • Ball returned to the hearing.");
-        this.tone(220, 0.08);
+        synthSfx.play("pinball_nudge");
       }
       if (e.type === "teleport") {
         this.view!.teleport(e.id);
         this.say("CLASSIFIED TRANSFER • Ball rerouted through a black ledger.");
-        this.tone(720, 0.18);
+        this.spawnCallout("BLACK LEDGER WARP", "normal");
+        synthSfx.play("pinball_teleport");
       }
       if (e.type === "drain") {
         this.balls--;
         this.contract.state.combo = 0;
+        this.nudgeCount = 0;
+        this.tiltUntil = 0;
         if (this.balls > 0) {
           this.physics!.reset();
           this.say(
@@ -477,13 +545,13 @@ export class Procurement3DGame {
                 ? this.authorize()
                 : this.options.onExit(),
           );
-        this.tone(150, 0.2);
+        synthSfx.play("pinball_drain");
       }
       if (e.type === "hit" || e.type === "ramp") {
         this.view!.hit(e.id);
         this.comboExpiry = this.elapsed + 6;
         if (e.id.startsWith("sling")) {
-          this.tone(260, 0.04);
+          synthSfx.play("pinball_sling", 0.95 + Math.random() * 0.12);
           continue;
         }
         let value = 2e9,
@@ -566,6 +634,7 @@ export class Procurement3DGame {
           this.dropBank.clear();
           this.view!.setTargets(this.targets);
         }
+        const awardedWeapon = this.weaponForFeature(e.id, e.type === "ramp");
         const result = this.contract.applyBumper({
           id: e.id,
           x: 0,
@@ -575,8 +644,8 @@ export class Procurement3DGame {
           value,
           delay,
           color: 0xffcc66,
-          weapon: WeaponType.INTERCEPTOR,
-          quantity: value < 0 ? 0 : e.type === "ramp" ? 8 : 1,
+          weapon: awardedWeapon,
+          quantity: value < 0 ? 0 : e.type === "ramp" ? 8 : awardedWeapon === WeaponType.INTERCEPTOR ? 2 : 1,
           outcome: value < 0 ? "efficiency" : "inflate",
           badgeFrame: 0,
         });
@@ -584,15 +653,28 @@ export class Procurement3DGame {
           const extra = Math.min(2, 5 - this.balls);
           this.balls += extra;
           this.say(`${label} • ${extra} additional requirement${extra === 1 ? "" : "s"} authorized`);
+          this.spawnCallout(`+${extra} EXTRA BALLS!`, "jackpot");
         }
         this.lockBoardSelection();
-        this.say(
-          `${label}  ${result.scaledValue < 0 ? "−" : "+"}${this.contract.formatBudget(Math.abs(result.scaledValue))}`,
-        );
-        this.tone(
-          e.type === "ramp" ? 880 : e.id.startsWith("target") ? 640 : 460,
-          0.09,
-        );
+        const deltaText = `${result.scaledValue < 0 ? "−" : "+"}${this.contract.formatBudget(Math.abs(result.scaledValue))}`;
+        this.say(`${label}  ${deltaText}`);
+        const isBigHit = e.type === "ramp" || Math.abs(result.scaledValue) >= 6e9;
+        if (isBigHit || e.id === "audit" || e.id === "contract-award") {
+          this.spawnCallout(
+            `${label} ${deltaText}`,
+            e.id === "audit" ? "warn" : isBigHit ? "jackpot" : "normal",
+          );
+        }
+        const pitch = Math.min(1.5, 0.95 + this.contract.comboMultiplier() * 0.12);
+        if (e.type === "ramp") {
+          synthSfx.play(value >= 18e9 ? "pinball_jackpot" : "pinball_ramp");
+        } else if (e.id === "spinner") {
+          synthSfx.play("pinball_spinner", pitch);
+        } else if (e.id.startsWith("target") || e.id.startsWith("drop-")) {
+          synthSfx.play("pinball_target", pitch);
+        } else {
+          synthSfx.play("pinball_bumper", pitch);
+        }
       }
     }
   }
@@ -611,7 +693,11 @@ export class Procurement3DGame {
     const eta = currentRun.currentFY + Math.max(1, Math.ceil(this.contract.state.leadTimeDelay / speed));
     const profit = this.contract.state.value * 0.15 * (currentRun.activeDoctrine?.effect.profitMargin ?? 1);
     this.readout("preview").textContent = `Draft: ${types} (${units} total) • cost ${this.contract.formatBudget(this.contract.state.value)} • profit ${this.contract.formatBudget(profit)} • FY ${eta} • Active Operation`;
-    this.readout("combo").textContent = `×${this.contract.comboMultiplier()}`;
+    const comboMult = this.contract.comboMultiplier();
+    const comboEl = this.readout("combo");
+    comboEl.textContent = `×${comboMult}`;
+    comboEl.classList.toggle("combo-hot", comboMult >= 3);
+    this.view?.setComboLevel(comboMult);
     this.readout("objective").textContent =
       this.warChests.size === 2
         ? "WAR CHEST MULTIBALL QUALIFIED"
@@ -625,6 +711,13 @@ export class Procurement3DGame {
     const hint = this.root.querySelector<HTMLElement>(".plunger-hint")!;
     hint.hidden =
       this.physics?.state !== "ready" || this.paused || this.authorized;
+    const gauge = this.root.querySelector<HTMLElement>(".plunger-gauge")!;
+    const gaugeFill = this.root.querySelector<HTMLElement>(".plunger-gauge-fill")!;
+    const charging = this.physics?.state === "ready" && this.charge > 0.02 && !this.paused && !this.authorized;
+    gauge.hidden = !charging;
+    if (charging) {
+      gaugeFill.style.height = `${Math.round(this.charge * 100)}%`;
+    }
     if (this.view) {
       const rect = this.viewport.getBoundingClientRect(),
         knob = this.view.plungerScreen(rect.width, rect.height);
@@ -637,31 +730,7 @@ export class Procurement3DGame {
     ).disabled = this.contract.state.value <= 0 || this.authorized;
   }
   private unlockAudio() {
-    if (!this.audio && !this.muted) {
-      try {
-        this.audio = new AudioContext();
-      } catch {}
-    }
-    void this.audio?.resume();
-  }
-  private tone(frequency: number, duration: number) {
-    if (!this.audio || this.muted) return;
-    const o = this.audio.createOscillator(),
-      g = this.audio.createGain(),
-      t = this.audio.currentTime;
-    o.type = "sine";
-    o.frequency.setValueAtTime(frequency, t);
-    o.frequency.exponentialRampToValueAtTime(frequency * 0.65, t + duration);
-    g.gain.setValueAtTime(0.035, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + duration);
-    o.connect(g);
-    g.connect(this.audio.destination);
-    o.start();
-    o.stop(t + duration);
-    o.onended = () => {
-      o.disconnect();
-      g.disconnect();
-    };
+    synthSfx.unlock();
   }
   private frame = (now: number) => {
     if (this.disposed || !this.physics || !this.view || !this.renderer) return;
@@ -678,12 +747,19 @@ export class Procurement3DGame {
         this.physics.state === "ready"
       )
         this.charge = Math.min(1, this.charge + dt * 0.9);
+      const tilted = this.elapsed < this.tiltUntil;
+      const leftHeld = !tilted && this.held("left");
+      const rightHeld = !tilted && this.held("right");
+      if (leftHeld && !this.prevFlippers.left) synthSfx.play("pinball_flipper", 0.96);
+      if (rightHeld && !this.prevFlippers.right) synthSfx.play("pinball_flipper", 1.05);
+      this.prevFlippers.left = leftHeld;
+      this.prevFlippers.right = rightHeld;
       this.accumulator += dt;
       let steps = 0;
       while (this.accumulator >= 1 / 120 && steps++ < 6) {
         this.physics.step(1 / 120, {
-          left: this.held("left"),
-          right: this.held("right"),
+          left: leftHeld,
+          right: rightHeld,
         });
         this.processEvents();
         this.accumulator -= 1 / 120;
@@ -714,7 +790,7 @@ export class Procurement3DGame {
     this.view?.dispose();
     this.physics?.dispose();
     this.renderer?.dispose();
-    void this.audio?.close();
+    synthSfx.setMuted(false);
     this.root.remove();
     currentRun.save();
   }

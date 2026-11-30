@@ -39,6 +39,7 @@ const config: Phaser.Types.Core.GameConfig = {
         mode: Phaser.Scale.FIT,
         autoCenter: Phaser.Scale.CENTER_BOTH
     },
+    input: { activePointers: 2 },
     physics: {
         default: 'arcade',
         arcade: {
@@ -49,9 +50,9 @@ const config: Phaser.Types.Core.GameConfig = {
     scene: hash === '#planck-lab'
         ? [PinballPhysicsLab]
         : (hash === '#procurement' || hash.includes('author'))
-            ? [BootScene, PreloaderScene, ProcurementScene, MansionScene, EventScene, PressReleaseScene, LeaderboardScene, TitleScene]
+            ? [BootScene, PreloaderScene, ProcurementScene, MansionScene, EventScene, PressReleaseScene, LeaderboardScene, TitleScene, DoctrineScene, CombatScene, ReadinessScene]
             : hash === '#arsenal'
-                ? [BootScene, PreloaderScene, CombatScene, ReadinessScene, ProcurementScene, MansionScene, EventScene, PressReleaseScene, LeaderboardScene, TitleScene]
+                ? [BootScene, PreloaderScene, CombatScene, ReadinessScene, ProcurementScene, MansionScene, EventScene, PressReleaseScene, LeaderboardScene, TitleScene, DoctrineScene]
                 : [BootScene, PreloaderScene, TitleScene, DoctrineScene, CombatScene, ReadinessScene, ProcurementScene, MansionScene, EventScene, PressReleaseScene, LeaderboardScene, PinballPhysicsLab]
 };
 

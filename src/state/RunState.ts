@@ -37,6 +37,12 @@ export class RunState {
     public contractorProfit: number = 0;
     public executiveWealth: number = 0;
     public mansionsBuilt: number = 0;
+    /** McLean media/IG scrutiny meter (0–100). Raised by brazen vanity upgrades, cooled by PR stunts. */
+    public mcleanOpticsHeat: number = 0;
+    /** Tracks contractorProfit already converted into executive slush fund so we never double-credit. */
+    public mcleanProfitCredited: number = 0;
+    /** One-year procurement bonus earned from McLean Think Tank PR stunts. */
+    public mcleanNextFYPinballBonus: number = 0;
     public activeDoctrine: Doctrine | null = null;
     /** Persistent McLean estate ledger — one record per mansion built. */
     public estateLedger: EstateRecord[] = [];
@@ -177,13 +183,18 @@ export class RunState {
     }
 
     public mansionCost(index: number = this.mansionsBuilt): number {
-        return Math.round(2_000_000_000 * Math.pow(1.22, index));
+        const hoaAnnexes = this.estateLedger.reduce(
+            (sum, estate) => sum + ((estate.amenities ?? []).includes('hoa_annex') ? 1 : 0),
+            0
+        );
+        const discount = Math.max(0.65, 1 - hoaAnnexes * 0.08);
+        return Math.round(2_000_000_000 * Math.pow(1.22, index) * discount);
     }
 
     /** Return the campaign to a clean, playable first-year state. */
-    public reset() {
+    public reset(seed = newCampaignSeed()) {
         this.currentFY = 2026;
-        this.campaignSeed = newCampaignSeed();
+        this.campaignSeed = seed >>> 0;
         this.randomCounter = 0;
         this.authorizedProcurementFY = undefined;
         this.lastEventConsequence = '';
@@ -195,6 +206,9 @@ export class RunState {
         this.contractorProfit = 0;
         this.executiveWealth = 0;
         this.mansionsBuilt = 0;
+        this.mcleanOpticsHeat = 0;
+        this.mcleanProfitCredited = 0;
+        this.mcleanNextFYPinballBonus = 0;
         this.activeDoctrine = null;
         this.estateLedger = [];
         this.unlockedWeapons = [...STARTER_WEAPONS];
@@ -238,6 +252,9 @@ export class RunState {
             contractorProfit: this.contractorProfit,
             executiveWealth: this.executiveWealth,
             mansionsBuilt: this.mansionsBuilt,
+            mcleanOpticsHeat: this.mcleanOpticsHeat,
+            mcleanProfitCredited: this.mcleanProfitCredited,
+            mcleanNextFYPinballBonus: this.mcleanNextFYPinballBonus,
             activeDoctrine: this.activeDoctrine,
             estateLedger: this.estateLedger,
             unlockedWeapons: this.unlockedWeapons,
@@ -274,6 +291,9 @@ export class RunState {
             if (typeof data.contractorProfit === 'number') this.contractorProfit = data.contractorProfit;
             if (typeof data.executiveWealth === 'number') this.executiveWealth = data.executiveWealth;
             if (typeof data.mansionsBuilt === 'number') this.mansionsBuilt = data.mansionsBuilt;
+            if (typeof data.mcleanOpticsHeat === 'number') this.mcleanOpticsHeat = Math.max(0, Math.min(100, data.mcleanOpticsHeat));
+            if (typeof data.mcleanProfitCredited === 'number') this.mcleanProfitCredited = Math.max(0, data.mcleanProfitCredited);
+            if (typeof data.mcleanNextFYPinballBonus === 'number') this.mcleanNextFYPinballBonus = Math.max(0, data.mcleanNextFYPinballBonus);
             if (data.activeDoctrine) this.activeDoctrine = data.activeDoctrine;
             if (Array.isArray(data.estateLedger)) this.estateLedger = data.estateLedger;
             if (Array.isArray(data.unlockedWeapons)) this.unlockedWeapons = data.unlockedWeapons as WeaponType[];

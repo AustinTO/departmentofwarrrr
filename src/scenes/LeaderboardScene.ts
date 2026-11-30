@@ -117,15 +117,24 @@ export class LeaderboardScene extends Phaser.Scene {
             return;
         }
 
-        let y = 280;
+        let y = 300;
+        const medalColors = ['#ffd166', '#d8e4ec', '#e09a64'];
         scores.forEach((score, index) => {
-            const rank = `${index + 1}.`;
-            const scoreText = `FY ${score.fiscalYear} - ${score.mansions} Mansions - BURN: ${this.formatCurrency(score.burn)}`;
+            const accent = index < 3 ? medalColors[index] : '#8fb6c4';
+            const fill = index === 0 ? 0x2c2410 : 0x102230;
+            this.add.rectangle(width / 2, y, width - 96, 78, fill, 0.92)
+                .setStrokeStyle(index === 0 ? 3 : 2, index === 0 ? 0xffd166 : 0x3b677c);
+            this.add.text(90, y, `#${index + 1}`, {
+                fontSize: '36px', color: accent, fontStyle: 'bold'
+            }).setOrigin(0, 0.5);
+            this.add.text(195, y, `FY ${score.fiscalYear}   •   ${score.mansions} MANSIONS`, {
+                fontSize: '30px', color: '#e6f4fa', fontStyle: 'bold'
+            }).setOrigin(0, 0.5);
+            this.add.text(width - 90, y, this.formatCurrency(score.burn), {
+                fontSize: '32px', color: '#a8ff93', fontStyle: 'bold'
+            }).setOrigin(1, 0.5);
 
-            this.add.text(100, y, rank, { fontSize: '42px', color: '#ffff00' });
-            this.add.text(200, y, scoreText, { fontSize: '42px', color: '#ffffff' });
-
-            y += 70;
+            y += 94;
         });
     }
 

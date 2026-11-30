@@ -3,6 +3,7 @@ import { currentRun } from '../state/RunState';
 import type { DeliveryBatch } from '../state/RunState';
 import type { ProcurementBumper } from './ProcurementTableDefinition';
 import type { PinballBoardId } from './PinballBoards';
+import { mansionSystem } from './MansionSystem';
 
 export interface ContractState {
     items: Partial<Record<WeaponType, number>>;
@@ -64,7 +65,8 @@ export class ProcurementSystem {
         }
         const multiplier = bumper.value > 0 ? this.comboMultiplier() : 1;
         const costMult = currentRun.activeDoctrine?.effect.costMultiplier ?? 1;
-        const scaledValue = bumper.value * multiplier * costMult;
+        const mcleanPinballMult = bumper.value > 0 ? mansionSystem.getBonuses().pinballValueMultiplier : 1;
+        const scaledValue = bumper.value * multiplier * costMult * mcleanPinballMult;
 
         if (bumper.quantity > 0) {
             this.state.items[bumper.weapon] = (this.state.items[bumper.weapon] ?? 0) + bumper.quantity;
@@ -133,8 +135,9 @@ export class ProcurementSystem {
         }));
         batches.forEach((batch) => currentRun.productionQueue.push(batch));
         currentRun.taxpayerBurn = Math.max(0, currentRun.taxpayerBurn + this.state.value);
-        const profitMult = currentRun.activeDoctrine?.effect.profitMargin ?? 1;
+        const profitMult = (currentRun.activeDoctrine?.effect.profitMargin ?? 1) * mansionSystem.getBonuses().profitMultiplier;
         currentRun.contractorProfit = Math.max(0, currentRun.contractorProfit + this.state.value * 0.15 * profitMult);
+        currentRun.mcleanNextFYPinballBonus = 0;
         currentRun.save();
         const summary = batches.length === 0
             ? 'Authorized a beautifully empty contract.'

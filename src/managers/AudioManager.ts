@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import { gameSettings } from './GameSettings';
+import { synthSfx, type SynthSoundId } from './SynthSfx';
 
 export class AudioManager {
     private static instance: AudioManager;
@@ -24,6 +25,14 @@ export class AudioManager {
         if (!this.scene) return;
         const volume = gameSettings.sfxVolume * (config?.volume ?? 1);
         this.scene.sound.play(key, { ...config, volume });
+    }
+
+    public playSynth(id: SynthSoundId, pitchScale = 1) {
+        synthSfx.play(id, pitchScale);
+    }
+
+    public unlockSynth() {
+        synthSfx.unlock();
     }
 
     public add(key: string, config: Phaser.Types.Sound.SoundConfig) {

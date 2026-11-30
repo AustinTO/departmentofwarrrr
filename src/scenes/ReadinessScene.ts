@@ -47,21 +47,29 @@ export class ReadinessScene extends Phaser.Scene {
 
         this.renderTheaters(width);
 
-        this.add.rectangle(width / 2 + 220, height - 100, 400, 100, 0x006600)
+        const procBtn = this.add.rectangle(width / 2 + 220, height - 100, 400, 100, 0x0b7a4a, 0.96)
+            .setStrokeStyle(3, 0xa8ff93)
             .setInteractive({ useHandCursor: true })
             .on('pointerdown', () => {
+                audioManager.playSynth('ui_click', 1.1);
                 this.sound.stopAll();
                 this.scene.start('ProcurementScene');
             });
-        this.add.text(width / 2 + 220, height - 100, 'PROCUREMENT', { fontSize: '42px', color: '#ffffff' }).setOrigin(0.5);
+        procBtn.on('pointerover', () => { audioManager.playSynth('ui_hover'); procBtn.setStrokeStyle(5, 0xffffff); });
+        procBtn.on('pointerout', () => procBtn.setStrokeStyle(3, 0xa8ff93));
+        this.add.text(width / 2 + 220, height - 100, 'PROCUREMENT', { fontSize: '40px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5);
 
-        this.add.rectangle(width / 2 - 220, height - 100, 400, 100, 0x444444)
+        const mcleanBtn = this.add.rectangle(width / 2 - 220, height - 100, 400, 100, 0x263848, 0.96)
+            .setStrokeStyle(3, 0x7df4ff)
             .setInteractive({ useHandCursor: true })
             .on('pointerdown', () => {
+                audioManager.playSynth('ui_click');
                 this.sound.stopAll();
                 this.scene.start('MansionScene');
             });
-        this.add.text(width / 2 - 220, height - 100, 'TO MCLEAN', { fontSize: '42px', color: '#ffffff' }).setOrigin(0.5);
+        mcleanBtn.on('pointerover', () => { audioManager.playSynth('ui_hover'); mcleanBtn.setStrokeStyle(5, 0xffffff); });
+        mcleanBtn.on('pointerout', () => mcleanBtn.setStrokeStyle(3, 0x7df4ff));
+        this.add.text(width / 2 - 220, height - 100, 'TO MCLEAN', { fontSize: '40px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5);
 
         new NewsTicker(this, height - 180);
     }
@@ -81,10 +89,13 @@ export class ReadinessScene extends Phaser.Scene {
 
         theaters.forEach((theater, i) => {
             const y = startY + i * spacing;
-            this.add.rectangle(width / 2, y, width - 48, cardHeight, 0x2a3a4a, 0.94).setOrigin(0.5);
+            this.add.rectangle(width / 2, y, width - 48, cardHeight, 0x162736, 0.95)
+                .setStrokeStyle(2, theater.id === 'active' ? 0x5de6ff : 0x3b586e)
+                .setOrigin(0.5);
 
             const role = theater.id === 'active' ? 'ACTIVE' : theater.id === 'reserve' ? 'RESERVE' : 'FORWARD';
             const readinessColor = theater.readiness > 70 ? '#00ff88' : theater.readiness > 40 ? '#ffff00' : '#ff6666';
+            const barHex = theater.readiness > 70 ? 0x00e67a : theater.readiness > 40 ? 0xffd166 : 0xff5a4f;
             this.add.text(38, y - 99, `${theater.name.toUpperCase()}  ·  ${role}`, {
                 fontSize: '25px', color: theater.id === 'active' ? '#8fffff' : '#ffffff', fontStyle: 'bold',
                 wordWrap: { width: width - 320 }
@@ -92,6 +103,11 @@ export class ReadinessScene extends Phaser.Scene {
             this.add.text(width - 36, y - 99, `${Math.floor(theater.readiness)}% READY`, {
                 fontSize: '23px', color: readinessColor, fontStyle: 'bold'
             }).setOrigin(1, 0);
+
+            // Visual readiness bar
+            const barWidth = width - 92;
+            this.add.rectangle(46, y - 69, barWidth, 7, 0x0a151e, 0.95).setOrigin(0, 0.5);
+            this.add.rectangle(46, y - 69, barWidth * Phaser.Math.Clamp(theater.readiness / 100, 0, 1), 7, barHex, 0.95).setOrigin(0, 0.5);
 
             lines.forEach(([label, type, color], idx) => {
                 const lineY = y - 62 + idx * 32;
@@ -146,6 +162,7 @@ export class ReadinessScene extends Phaser.Scene {
             const committedQuantity = this.pendingTransfer.quantity;
             this.pendingTransfer = null;
             if (currentRun.transferInventory(fromId, 'active', weaponType, committedQuantity)) {
+                audioManager.playSynth('transfer_confirm');
                 this.cameras.main.flash(200, 0, 255, 255);
                 this.scene.restart();
             }

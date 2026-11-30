@@ -14,7 +14,11 @@ export const headlines = [
     "Contractor caught charging Pentagon $10,000 for a hammer; claims it was a 'very tactical' hammer.",
     "To save money, Navy replaces sailors with Roomba vacuum cleaners.",
     "Space Force now officially accepting applications from aliens.",
-    "'We are not at war, we are in a state of kinetic diplomacy,' says press secretary."
+    "'We are not at war, we are in a state of kinetic diplomacy,' says press secretary.",
+    "McLean zoning board approves 14th private helipad after 'urgent national security driveway' filing.",
+    "Pentagon unveils $4.2B AI toaster that successfully identifies 62% of bread as 'potential swarm threat.'",
+    "Defense contractor stock rallies 18% after announcing new missile will arrive 'fashionably late in FY2034.'",
+    "Subcommittee applauds itself for spending $90M to study why procurement studies cost $90M."
 ];
 
 export function campaignHeadlines(): string[] {
@@ -22,6 +26,7 @@ export function campaignHeadlines(): string[] {
     const reactive = [
         `FY${currentRun.currentFY} readiness stands at ${Math.floor(currentRun.globalReadiness)}%; officials describe the trend as “directionally classified.”`,
         `${metrics.threatsDefeated} threats defeated; ${metrics.alliedContactsSpared} allied contacts spared. The scoreboard has been submitted for review.`,
+        currentRun.mcleanOpticsHeat >= 65 ? `McLean Optics Heat hits ${currentRun.mcleanOpticsHeat}/100 as reporters count private helipads from Google Earth.` : '',
         currentRun.lastEventConsequence ? `Hearing consequence: ${currentRun.lastEventConsequence}` : ''
     ].filter(Boolean);
     const headline = headlines[Math.floor(currentRun.nextRandom() * headlines.length)];

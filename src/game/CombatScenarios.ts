@@ -77,6 +77,18 @@ export const COMBAT_SCENARIOS: CombatScenario[] = [
         mode: 'strike',
         strikeTarget: 'STRATEGIC SNACK DEPOT',
         backgroundKey: 'scenario_desert'
+    },
+    {
+        id: 'arctic',
+        location: 'ARCTIC EARLY WARNING CORRIDOR',
+        objective: 'INTERCEPT EVERYTHING BEFORE CONGRESS WAKES UP',
+        baseName: 'POLAR AEGIS BASTION',
+        baseColor: 0x8ae8ff,
+        baseKey: 'base_island',
+        baseFrame: 2,
+        threatBias: [ThreatType.MISSILE, ThreatType.SCOOTER],
+        spawnRate: 1.1,
+        backgroundKey: 'scenario_island'
     }
 ];
 

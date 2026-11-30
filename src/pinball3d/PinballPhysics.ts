@@ -184,6 +184,15 @@ export class PinballPhysics {
     this.events.push({ type: "launch", id: "plunger" });
     return true;
   }
+  nudge(direction: "left" | "right" | "up" = "up") {
+    if (this.state !== "playing") return false;
+    const v = this.velocity;
+    const dx = direction === "left" ? -0.42 : direction === "right" ? 0.42 : 0;
+    const dz = direction === "up" ? -0.38 : -0.16;
+    this.ball.setLinvel(worldPoint([v.x + dx, v.y, v.z + dz]), true);
+    this.lastMotionAt = this.time;
+    return true;
+  }
   step(dt: number, input: { left: boolean; right: boolean }, ballSave = true) {
     this.time += dt;
     this.world.timestep = dt;
