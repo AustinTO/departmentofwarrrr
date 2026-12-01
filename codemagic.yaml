@@ -27,7 +27,7 @@ workflows:
       node: 22.22.0
       ios_signing:
         distribution_type: app_store
-        bundle_identifier: com.departmentofwarrr
+        bundle_identifier: com.puphr.departmentofWarrr
     scripts:
       - name: Install locked dependencies
         script: |

@@ -1,6 +1,6 @@
 # Mobile releases
 
-Both native apps use the identifier `com.departmentofwarrr`. Codemagic builds signed artifacts for manual upload through the store consoles.
+Both native apps use the identifier `com.puphr.departmentofWarrr`. Codemagic builds signed artifacts for manual upload through the store consoles.
 
 ## Android
 
@@ -28,7 +28,7 @@ Run `pnpm run release:android`. The script builds the web app, syncs the Android
 
 1. Add the GitHub repository in Codemagic and select a branch containing `codemagic.yaml`.
 2. Under **Team settings → Code signing identities → Android keystores**, upload the Play upload key using the reference `departmentofwarrr-upload`. Run **Android Play release bundle** to download the signed AAB.
-3. In Apple Developer, register the explicit bundle ID `com.departmentofwarrr`. Create a matching app in App Store Connect for TestFlight or App Store upload.
+3. In Apple Developer, register the explicit bundle ID `com.puphr.departmentofWarrr`. Create a matching app in App Store Connect for TestFlight or App Store upload.
 4. In Codemagic **Code signing identities**, add the Apple Distribution certificate and its private key as a password-protected `.p12`, then add a matching App Store provisioning profile. The iOS workflow selects those identities by distribution type and bundle ID. Codemagic can also fetch the profile from the Apple Developer Portal after an App Store Connect API integration is configured.
 5. Run **iOS App Store archive**. It builds the web app, syncs the CocoaPods workspace, sets the build number from the Codemagic project counter, applies the signing profile, and exports a signed IPA in `build/ios/ipa/`. Update `MARKETING_VERSION` in both configurations of `ios/App/App.xcodeproj/project.pbxproj` for a new version. If the app already has uploads, ensure the Codemagic counter is above the last uploaded build number for that version.
 

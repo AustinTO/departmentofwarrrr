@@ -1,4 +1,4 @@
-package com.departmentofwarrr;
+package com.puphr.departmentofWarrr;
 
 import com.getcapacitor.BridgeActivity;
 
