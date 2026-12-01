@@ -12,6 +12,7 @@ import "./pinball.css";
 
 export interface Procurement3DOptions {
   mount: HTMLElement;
+  daily?: boolean;
   onExit: () => void;
   onAuthorize?: () => void;
 }
@@ -37,7 +38,9 @@ export class Procurement3DGame {
   private paused = false;
   private authorized = false;
   private boardLocked = false;
-  private balls = 3;
+  private balls: number;
+  private readonly hearingSeconds = 150;
+  private hearingExpired = false;
   private skillShotCollected = false;
   private charge = 0;
   private accumulator = 0;
@@ -57,6 +60,7 @@ export class Procurement3DGame {
   private resizeObserver?: ResizeObserver;
   private readonly metricFrames: number[] = [];
   constructor(private options: Procurement3DOptions) {
+    this.balls = options.daily ? 2 : 3;
     const available = currentRun.availableBoards();
     if (!available.includes(currentRun.selectedBoard)) currentRun.selectedBoard = "appropriations";
     this.contract = new ProcurementSystem(currentRun.selectedBoard);
@@ -65,7 +69,7 @@ export class Procurement3DGame {
     this.root.innerHTML = `
           <div class="machine-shell">
             <header class="machine-header"><div class="agency-line"><strong>Procurement</strong><button data-action="board" aria-label="Select procurement board">BOARD</button><button data-action="nudge" aria-label="Nudge table" title="Nudge table (W / Shift)">⇄</button><button data-action="camera" aria-label="Show 3D camera angle">◎</button><button data-action="pause" aria-label="Pause game">Ⅱ</button><button data-action="sound" aria-label="Mute sound">♪</button></div><div class="board-menu" hidden></div>
-              <div class="scoreboard"><div><span>VALUE</span><strong data-readout="budget">$0</strong></div><div><span>DELAY</span><strong data-readout="delay">+0.0 YR</strong></div><div><span>BALLS</span><strong data-readout="balls">● ● ●</strong></div></div><div class="contract-preview" data-readout="preview"></div><div class="machine-message"><span data-readout="objective">Qualify contracts 0/3</span><span class="pinball-callout" role="status" hidden></span></div>
+              <div class="scoreboard"><div><span>VALUE</span><strong data-readout="budget">$0</strong></div><div><span>DELAY</span><strong data-readout="delay">+0.0 YR</strong></div><div><span>BALLS</span><strong data-readout="balls">● ● ●</strong></div></div>${options.daily ? '<div class="board-rule" data-readout="hearing-timer"></div>' : ''}<div class="contract-preview" data-readout="preview"></div><div class="machine-message"><span data-readout="objective">Qualify contracts 0/3</span><span class="pinball-callout" role="status" hidden></span></div>
             </header>
             <div class="table-viewport" aria-label="Touch lower left or right playfield to flip. Drag the plunger down to launch."><div class="load-message">Opening the hearing…</div><output class="debug-readout" hidden></output><div class="plunger-gauge" hidden><span class="plunger-gauge-fill"></span></div><span class="plunger-hint" aria-hidden="true">PULL ↓</span><div class="touch-flippers"><button type="button" data-flipper="left" aria-label="Left flipper">LEFT FLIP</button><button type="button" data-flipper="right" aria-label="Right flipper">RIGHT FLIP</button></div></div>
             <footer class="machine-footer"><div class="mission-strip"><span class="mission-light"></span><p data-readout="status">Pull the plunger down. Touch either lower side to flip.</p><span data-readout="combo">×1</span></div>
@@ -376,13 +380,13 @@ export class Procurement3DGame {
     );
   }
   private launch() {
-    if (this.paused || this.authorized || this.switchingBoard) return;
+    if (this.paused || this.authorized || this.hearingExpired || this.switchingBoard) return;
     this.lockBoardSelection();
     this.physics?.launch(Math.max(0.35, this.charge), !this.skillShotCollected);
     this.charge = 0;
   }
   setPaused(paused: boolean) {
-    if (this.disposed || this.authorized || this.balls <= 0) return;
+    if (this.disposed || this.authorized || this.hearingExpired || this.balls <= 0) return;
     this.paused = paused;
     this.keys.clear();
     this.pointers.clear();
@@ -456,7 +460,7 @@ export class Procurement3DGame {
     this.showDialog(
       "Settlement recorded.",
       `${units} units (${itemList}). Cost: ${this.contract.formatBudget(this.contract.state.value)}. Contractor profit: ${this.contract.formatBudget(profit)}. Delivery: FY ${deliveryYear} to Active Operation. ${summary}`,
-      "Visit McLean ↗",
+      this.options.daily ? "View daily dossier ↗" : "Visit McLean ↗",
       () => (this.options.onAuthorize ?? this.options.onExit)(),
     );
     synthSfx.play("pinball_authorize");
@@ -558,7 +562,7 @@ export class Procurement3DGame {
             `Final contract: ${this.contract.formatBudget(this.contract.state.value)}. ${this.contract.state.value > 0 ? "Authorize it and send the invoice." : "No funding secured this time."}`,
             this.contract.state.value > 0
               ? "Authorize contract"
-              : "Return to McLean",
+              : this.options.daily ? "File daily dossier" : "Return to McLean",
             () =>
               this.contract.state.value > 0
                 ? this.authorize()
@@ -712,7 +716,11 @@ export class Procurement3DGame {
     );
     this.readout("delay").textContent =
       `+${this.contract.state.leadTimeDelay.toFixed(1)} YR`;
-    this.readout("balls").textContent = Array.from({ length: Math.max(3, this.balls) }, (_, i) =>
+    if (this.options.daily) {
+      const remaining = Math.max(0, Math.ceil(this.hearingSeconds - this.elapsed));
+      this.readout("hearing-timer").textContent = `HEARING DEADLINE • ${remaining}s`;
+    }
+    this.readout("balls").textContent = Array.from({ length: Math.max(this.options.daily ? 2 : 3, this.balls) }, (_, i) =>
       i < this.balls ? "●" : "○",
     ).join(" ");
     const units = Object.values(this.contract.state.items).reduce((sum, n) => sum + (n ?? 0), 0);
@@ -769,8 +777,15 @@ export class Procurement3DGame {
     this.lastTime = now;
     this.metricFrames.push(dt * 1000);
     if (this.metricFrames.length > 600) this.metricFrames.shift();
-    if (!this.paused && !this.authorized && this.balls > 0) {
+    if (!this.paused && !this.authorized && !this.hearingExpired && this.balls > 0) {
       this.elapsed += dt;
+      if (this.options.daily && this.elapsed >= this.hearingSeconds) {
+        this.hearingExpired = true;
+        const hasContract = this.contract.state.value > 0;
+        this.showDialog("Daily hearing closed", "The hearing deadline has passed.",
+          hasContract ? "Authorize contract" : "File daily dossier",
+          () => hasContract ? this.authorize() : this.options.onExit());
+      }
       if (this.elapsed > this.comboExpiry) this.contract.state.combo = 0;
       if (
         this.keys.has(" ") &&
@@ -787,7 +802,7 @@ export class Procurement3DGame {
       this.prevFlippers.right = rightHeld;
       this.accumulator += dt;
       let steps = 0;
-      while (this.accumulator >= 1 / 120 && steps++ < 6) {
+      while (!this.hearingExpired && this.accumulator >= 1 / 120 && steps++ < 6) {
         this.physics.step(1 / 120, {
           left: leftHeld,
           right: rightHeld,

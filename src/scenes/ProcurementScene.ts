@@ -1,3 +1,4 @@
+import { isDailyActive } from "../game/DailySession";
 import * as Phaser from "phaser";
 import type { Procurement3DGame } from "../pinball3d/Procurement3DGame";
 
@@ -27,6 +28,8 @@ export class ProcurementScene extends Phaser.Scene {
     void this.startMachine(token);
   }
   private async startMachine(token: number) {
+    const daily = isDailyActive();
+    const nextScene = daily ? 'DailyResultScene' : 'MansionScene';
     let machine: Procurement3DGame | undefined;
     try {
       const { Procurement3DGame } =
@@ -34,10 +37,11 @@ export class ProcurementScene extends Phaser.Scene {
       if (token !== this.generation) return;
       const leave = () => {
         this.game.loop.wake();
-        this.scene.start("MansionScene");
+        this.scene.start(nextScene);
       };
       machine = new Procurement3DGame({
         mount: this.game.canvas.parentElement ?? document.body,
+        daily,
         onExit: leave,
         onAuthorize: leave,
       });
@@ -69,13 +73,13 @@ export class ProcurementScene extends Phaser.Scene {
         .setInteractive()
         .on("pointerdown", () => this.scene.restart());
       this.add
-        .text(540, 920, "RETURN TO MCLEAN", {
+        .text(540, 920, daily ? "FILE DAILY DOSSIER" : "RETURN TO MCLEAN", {
           fontSize: "28px",
           color: "#eed8a7",
         })
         .setOrigin(0.5)
         .setInteractive()
-        .on("pointerdown", () => this.scene.start("MansionScene"));
+        .on("pointerdown", () => this.scene.start(nextScene));
     }
   }
 }

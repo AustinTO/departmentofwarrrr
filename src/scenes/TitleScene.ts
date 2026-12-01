@@ -1,3 +1,4 @@
+import { abandonDaily } from '../game/DailySession';
 import * as Phaser from 'phaser';
 import { audioManager } from '../managers/AudioManager';
 import { currentRun } from '../state/RunState';
@@ -10,6 +11,7 @@ export class TitleScene extends Phaser.Scene {
     }
 
     create() {
+        abandonDaily();
         const { width, height } = this.scale;
         this.input.enabled = true;
 
@@ -58,6 +60,10 @@ export class TitleScene extends Phaser.Scene {
         });
         this.addMenuButton(width / 2, 1464, 936, canContinue ? 'NEW CAMPAIGN' : 'SEEDED CAMPAIGN', 0x162838, 0x8ab9cf, () => {
             this.openCampaignDialog(canContinue);
+        });
+        this.addMenuButton(width / 2, 1752, 936, 'DAILY BUDGET CRISIS', 0x614719, 0xffd166, () => {
+            this.sound.stopAll();
+            this.scene.start('DailyBriefingScene');
         });
         this.addMenuButton(width / 2 - 240, 1608, 456, 'SETTINGS', 0x162838, 0x8ab9cf, () => {
             new SettingsPanel(this, { onClose: () => undefined });

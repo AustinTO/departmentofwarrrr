@@ -245,7 +245,10 @@ export class RunState {
         return true;
     }
 
+    public dailyActive = false;
+
     public save() {
+        if (this.dailyActive) return;
         const data = {
             currentFY: this.currentFY,
             taxpayerBurn: this.taxpayerBurn,

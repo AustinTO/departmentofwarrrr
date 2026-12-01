@@ -1,3 +1,6 @@
+import { DailyBriefingScene } from './scenes/DailyBriefingScene';
+import { DailyPolicyScene } from './scenes/DailyPolicyScene';
+import { DailyResultScene } from './scenes/DailyResultScene';
 import * as Phaser from 'phaser';
 import { BootScene } from './scenes/BootScene';
 import { CombatScene } from './scenes/CombatScene';
@@ -30,6 +33,8 @@ if (hash === '#arsenal') {
         });
 }
 
+const dailyScenes = [DailyBriefingScene, DailyPolicyScene, DailyResultScene];
+
 const config: Phaser.Types.Core.GameConfig = {
     type: Phaser.AUTO,
     width: 1080,
@@ -50,10 +55,10 @@ const config: Phaser.Types.Core.GameConfig = {
     scene: hash === '#planck-lab'
         ? [PinballPhysicsLab]
         : (hash === '#procurement' || hash.includes('author'))
-            ? [BootScene, PreloaderScene, ProcurementScene, MansionScene, EventScene, PressReleaseScene, LeaderboardScene, TitleScene, DoctrineScene, CombatScene, ReadinessScene]
+            ? [BootScene, PreloaderScene, ProcurementScene, MansionScene, EventScene, PressReleaseScene, LeaderboardScene, TitleScene, DoctrineScene, CombatScene, ReadinessScene, ...dailyScenes]
             : hash === '#arsenal'
-                ? [BootScene, PreloaderScene, CombatScene, ReadinessScene, ProcurementScene, MansionScene, EventScene, PressReleaseScene, LeaderboardScene, TitleScene, DoctrineScene]
-                : [BootScene, PreloaderScene, TitleScene, DoctrineScene, CombatScene, ReadinessScene, ProcurementScene, MansionScene, EventScene, PressReleaseScene, LeaderboardScene, PinballPhysicsLab]
+                ? [BootScene, PreloaderScene, CombatScene, ReadinessScene, ProcurementScene, MansionScene, EventScene, PressReleaseScene, LeaderboardScene, TitleScene, DoctrineScene, ...dailyScenes]
+                : [BootScene, PreloaderScene, TitleScene, DoctrineScene, CombatScene, ReadinessScene, ProcurementScene, MansionScene, EventScene, PressReleaseScene, LeaderboardScene, PinballPhysicsLab, ...dailyScenes]
 };
 
 const game = new Phaser.Game(config);

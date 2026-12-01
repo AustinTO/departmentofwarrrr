@@ -1,3 +1,4 @@
+import { isDailyActive, recordDailyCombat } from '../game/DailySession';
 import { loadScores, SCORE_KEY } from '../game/ScoreStore';
 import * as Phaser from 'phaser';
 import { WeaponType, ThreatType, WEAPON_CONFIGS, THREAT_CONFIGS } from '../game/config';
@@ -389,11 +390,12 @@ export class CombatScene extends Phaser.Scene {
         currentRun.contractorProfit += combatProfit + stats.restraintBonus + gradeBonus;
         currentRun.reconcileMansions();
         currentRun.save();
-        this.recordLeaderboardSnapshot();
+        if (isDailyActive()) recordDailyCombat(stats, breakdown);
+        else this.recordLeaderboardSnapshot();
         audioManager.playSynth('wave_complete');
 
         this.add.rectangle(0, 0, width, height, 0x000000, 0.78).setOrigin(0).setDepth(1000);
-        this.add.text(width / 2, height / 2 - 280, 'FISCAL YEAR CONCLUDED', {
+        this.add.text(width / 2, height / 2 - 280, isDailyActive() ? 'DAILY DEFENSE COMPLETE' : 'FISCAL YEAR CONCLUDED', {
             fontSize: '60px',
             color: '#00ffff',
             align: 'center',
@@ -426,7 +428,7 @@ export class CombatScene extends Phaser.Scene {
             if (advanced) return;
             advanced = true;
             this.input.enabled = true;
-            this.scene.start('ReadinessScene');
+            this.scene.start(isDailyActive() ? 'DailyPolicyScene' : 'ReadinessScene');
         };
         this.input.enabled = true;
         const contBtn = this.add.rectangle(width / 2, height / 2 + 275, 480, 86, 0x0b7a4a, 0.96)
@@ -439,7 +441,7 @@ export class CombatScene extends Phaser.Scene {
             });
         contBtn.on('pointerover', () => contBtn.setStrokeStyle(6, 0xffffff));
         contBtn.on('pointerout', () => contBtn.setStrokeStyle(4, 0xa8ff93));
-        this.add.text(width / 2, height / 2 + 275, 'TO THEATER READINESS →', {
+        this.add.text(width / 2, height / 2 + 275, isDailyActive() ? 'TO POLICY BRIEF →' : 'TO THEATER READINESS →', {
             fontSize: '30px', color: '#ffffff', fontStyle: 'bold'
         }).setOrigin(0.5).setDepth(1003);
 
@@ -1629,7 +1631,12 @@ export class CombatScene extends Phaser.Scene {
         this.physics.world.pause();
         const { width, height } = this.scale;
         const stats = this.combatSystem.getStats();
-        this.recordLeaderboardSnapshot(currentRun.taxpayerBurn + stats.taxpayerBurn);
+        if (isDailyActive()) {
+            recordDailyCombat(stats, this.combatSystem.getGradeBreakdown());
+            currentRun.taxpayerBurn += stats.taxpayerBurn;
+        } else {
+            this.recordLeaderboardSnapshot(currentRun.taxpayerBurn + stats.taxpayerBurn);
+        }
 
         this.add.rectangle(0, 0, width, height, 0x000000, 0.85).setOrigin(0).setDepth(3000).setInteractive();
         
@@ -1640,7 +1647,7 @@ export class CombatScene extends Phaser.Scene {
             `Procurement Pressure: ${Math.floor(stats.procurementPressure)}`,
             `Overmatch Ratio: ${Math.floor(stats.overmatchTotal / Math.max(1, stats.interceptorsFired))}x`,
             '',
-            '[VIEW HALL OF FAME]'
+            isDailyActive() ? '[VIEW DAILY DOSSIER]' : '[VIEW HALL OF FAME]'
         ];
 
         this.add.text(width / 2, height / 2, displayStats, {
@@ -1650,7 +1657,8 @@ export class CombatScene extends Phaser.Scene {
             fontStyle: 'bold'
         }).setOrigin(0.5).setDepth(3001).setInteractive().once('pointerdown', () => {
             this.physics.world.resume();
-            this.scene.start('LeaderboardScene');
+            if (isDailyActive()) this.scene.start('DailyResultScene', { defeated: true });
+            else this.scene.start('LeaderboardScene');
         });
     }
 }
