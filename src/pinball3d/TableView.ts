@@ -3,6 +3,7 @@ import { ConvexGeometry } from "three/addons/geometries/ConvexGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
   TABLE,
+  LAUNCH_POST,
   APPROPRIATIONS_LAYOUT,
   type BoardLayout,
   RAMP_SAMPLES,
@@ -60,6 +61,7 @@ export class TableView {
   readonly camera = new THREE.PerspectiveCamera(28, 9 / 16, 0.01, 10);
   readonly ball: THREE.Mesh;
   readonly flippers = {} as Record<Side, THREE.Group>;
+  private readonly launchPost: THREE.Mesh;
   private shadow: THREE.Mesh;
   private flashes = new Map<string, number>();
   private lamps = new Map<string, THREE.MeshStandardMaterial>();
@@ -69,6 +71,8 @@ export class TableView {
   private materials = new Map<string, THREE.MeshStandardMaterial>();
   private plunger = new THREE.Group();
   private bumperLights = new Map<string, THREE.PointLight>();
+  private readonly playCameraPosition = new THREE.Vector3(0, 2.15, 1.06);
+  private readonly playCameraTarget = new THREE.Vector3(0, 0.025, 0.015);
   private cameraActionRemaining = 0;
   private teleporters = new Map<string, THREE.Group>();
   private featureAssemblies = new Map<string, THREE.Group>();
@@ -86,8 +90,8 @@ export class TableView {
     this.scene.background = new THREE.Color("#08251d");
     this.table.rotation.x = TABLE.tilt;
     this.scene.add(this.table);
-    this.camera.position.set(0, 1.85, 1.65);
-    this.camera.lookAt(0, 0, -0.015);
+    this.camera.position.copy(this.playCameraPosition);
+    this.camera.lookAt(this.playCameraTarget);
     this.scene.add(new THREE.HemisphereLight("#d0eeef", "#283547", 2.0));
     const light = new THREE.DirectionalLight("#ffdfa0", 3.4);
     light.position.set(-1, 2, 1);
@@ -159,6 +163,13 @@ export class TableView {
     );
     this.ball.name = "Procurement ball";
     this.table.add(this.ball);
+    this.launchPost = new THREE.Mesh(
+      new THREE.CylinderGeometry(LAUNCH_POST.radius, LAUNCH_POST.radius, LAUNCH_POST.height, 24),
+      this.material("#ffbd42"),
+    );
+    this.launchPost.position.set(...LAUNCH_POST.position);
+    this.launchPost.visible = false;
+    this.table.add(this.launchPost);
     // Ball comet trail
     const trailGeo = new THREE.SphereGeometry(TABLE.radius * 0.72, 10, 8);
     for (let i = 0; i < 10; i++) {
@@ -954,17 +965,16 @@ export class TableView {
       const progress = 1 - this.cameraActionRemaining / 1.8;
       const ease = Math.sin(progress * Math.PI);
       const hero = new THREE.Vector3(-0.55, 1.20, 1.08);
-      const main = new THREE.Vector3(0, 1.85, 1.65);
-      this.camera.position.lerpVectors(main, hero, ease);
-      this.camera.lookAt(0, 0.12, -0.20);
+      this.camera.position.lerpVectors(this.playCameraPosition, hero, ease);
+      this.camera.lookAt(this.playCameraTarget.clone().lerp(new THREE.Vector3(0, 0.12, -0.20), ease));
     } else {
-      this.camera.position.lerp(new THREE.Vector3(0, 1.85, 1.65), Math.min(1, dt * 5));
+      this.camera.position.lerp(this.playCameraPosition, Math.min(1, dt * 5));
       if (this.cameraShake > 0.0005) {
         this.camera.position.x += (Math.random() - 0.5) * this.cameraShake;
         this.camera.position.y += (Math.random() - 0.5) * this.cameraShake * 0.6;
         this.cameraShake = Math.max(0, this.cameraShake - dt * 0.085);
       }
-      this.camera.lookAt(0, 0.02, -0.06);
+      this.camera.lookAt(this.playCameraTarget);
     }
     this.nudgeOffset.lerp(new THREE.Vector3(0, 0, 0), Math.min(1, dt * 16));
     this.table.position.copy(this.nudgeOffset);
@@ -976,13 +986,16 @@ export class TableView {
       .project(this.camera);
     return { x: ((p.x + 1) * width) / 2, y: ((1 - p.y) * height) / 2 };
   }
+  private litTargets: ReadonlySet<string> = new Set();
   setTargets(ids: Set<string>) {
+    this.litTargets = ids;
     for (const id of this.layout.bonusTargets.map((target) => target.id)) {
       const lamp = this.lamps.get(id);
       if (lamp) lamp.emissiveIntensity = ids.has(id) ? 2 : 0.35;
     }
   }
   sync(physics: PinballPhysics, dt: number) {
+    this.launchPost.visible = physics.launchPostRaised;
     this.updateCamera(dt);
     this.ball.position.copy(physics.ballPosition);
     this.ball.quaternion.copy(physics.ballQuaternion);
@@ -1034,7 +1047,7 @@ export class TableView {
       const n = Math.max(0, intensity - dt * 3);
       this.flashes.set(id, n);
       const m = this.lamps.get(id);
-      if (m) m.emissiveIntensity = 0.4 + n * 2;
+      if (m) m.emissiveIntensity = (this.litTargets.has(id) ? 2 : 0.4) + n * 2;
       const light = this.bumperLights.get(id);
       if (light) light.intensity = THREE.MathUtils.lerp(light.intensity, 0.32, Math.min(1, dt * 8));
       const assembly = this.bumperAssemblies.get(id);
@@ -1056,27 +1069,29 @@ export class TableView {
       if (this.featureKinds.get(id) === "spinner") group.rotation.y += dt * 1.4;
       if (id === "budget-printer") group.rotation.y += dt * 0.25;
       const light = this.featureLights.get(id);
-      if (light) light.intensity = THREE.MathUtils.lerp(light.intensity, 0.25, Math.min(1, dt * 7));
+      if (light) {
+        const glow = id === physics.skillTarget ? 1.4 + Math.sin(this.chasePhase) * 0.6 : 0.25;
+        light.intensity = THREE.MathUtils.lerp(light.intensity, glow, Math.min(1, dt * 7));
+      }
     }
   }
   resize(width: number, height: number) {
-    // Fit the complete cabinet rather than clipping the title at short aspects.
-    this.table.updateMatrixWorld(true);
-    this.camera.updateMatrixWorld(true);
-    const bounds = new THREE.Box3().setFromObject(this.table);
-    const projected = new THREE.Box3();
-    for (const x of [bounds.min.x, bounds.max.x])
-      for (const y of [bounds.min.y, bounds.max.y])
-        for (const z of [bounds.min.z, bounds.max.z])
-          projected.expandByPoint(
-            new THREE.Vector3(x, y, z).applyMatrix4(
-              this.camera.matrixWorldInverse,
-            ),
-          );
+    // Frame the playing surface and plunger. Cabinet decoration can extend past the view.
     const aspect = width / height;
     this.camera.aspect = aspect;
-    this.camera.position.set(0, 1.85, 1.65);
-    this.camera.lookAt(0, 0.02, -0.06);
+    this.camera.position.copy(this.playCameraPosition);
+    this.camera.lookAt(this.playCameraTarget);
+    this.camera.updateMatrixWorld(true);
+    let halfFovTangent = 0;
+    for (const x of [-TABLE.width / 2 - 0.018, TABLE.width / 2 + 0.018]) {
+      for (const y of [-0.07, 0.12]) {
+        for (const z of [-TABLE.length / 2 - 0.035, TABLE.length / 2 + 0.035]) {
+          const corner = new THREE.Vector3(x, y, z).applyMatrix4(this.camera.matrixWorldInverse);
+          halfFovTangent = Math.max(halfFovTangent, Math.abs(corner.x) / (-corner.z * aspect), Math.abs(corner.y) / -corner.z);
+        }
+      }
+    }
+    this.camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(halfFovTangent * 1.025));
     this.camera.updateProjectionMatrix();
   }
   debug(physics: PinballPhysics, show: boolean) {

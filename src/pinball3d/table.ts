@@ -10,6 +10,11 @@ export const TABLE = {
   spawn: [0.263, 0.017, 0.48] as const,
 };
 export type Point = readonly [number, number, number];
+export const LAUNCH_POST = {
+  position: [0, 0.027, 0.427] as Point,
+  radius: 0.023,
+  height: 0.054,
+};
 export interface Part {
   id: string;
   kind: "box" | "cylinder" | "hull" | "surface";

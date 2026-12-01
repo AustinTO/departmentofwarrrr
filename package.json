@@ -3,11 +3,13 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "packageManager": "pnpm@10.33.0",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "test": "vitest",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "release:android": "bash scripts/build-android-release.sh"
   },
   "devDependencies": {
     "@types/node": "^26.2.0",
@@ -23,6 +25,7 @@
     "@capacitor/app": "^6.0.3",
     "@capacitor/cli": "^6.2.2",
     "@capacitor/core": "^6.2.2",
+    "@capacitor/ios": "6.2.2",
     "@capacitor/preferences": "^6.0.4",
     "@dimforge/rapier3d-compat": "^0.20.0",
     "phaser": "^4.2.1",

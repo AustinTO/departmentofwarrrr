@@ -11,6 +11,15 @@ node_modules
 dist
 dist-ssr
 *.local
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.p8
+*.mobileprovision
+.env
+.env.*
+!.env.example
 
 # Editor directories and files
 .vscode/*

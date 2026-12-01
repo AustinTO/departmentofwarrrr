@@ -26,7 +26,7 @@ export class TitleScene extends Phaser.Scene {
         audioManager.playMusic('menu_music', true);
 
         this.add.text(width / 2, 134, 'BUREAU OF EXCESSIVE RESPONSE', {
-            fontSize: '26px', color: '#ffd166', fontStyle: 'bold', letterSpacing: 3
+            fontSize: '31px', color: '#ffd166', fontStyle: 'bold', letterSpacing: 3
         }).setOrigin(0.5);
         this.add.text(width / 2, 212, 'DEPARTMENT OF', {
             fontSize: '44px', color: '#b9e7ee', fontStyle: 'bold', letterSpacing: 8
@@ -166,7 +166,7 @@ export class TitleScene extends Phaser.Scene {
         const color = readiness >= 65 ? '#a8ff93' : readiness >= 35 ? '#ffd166' : '#ff765e';
         this.add.rectangle(x, y, 774, 58, 0x05131d, 0.88).setStrokeStyle(2, 0x2b7d94, 0.85);
         this.add.text(x, y, `FY ${currentRun.currentFY}   •   ${currentRun.mansionsBuilt} MANSIONS   •   ${readiness}% READINESS`, {
-            fontSize: '20px', color, fontStyle: 'bold', letterSpacing: 1
+            fontSize: '28px', color, fontStyle: 'bold', letterSpacing: 1
         }).setOrigin(0.5);
     }
 

@@ -29,10 +29,10 @@ export class ReadinessScene extends Phaser.Scene {
 
         const next = scenarioForFiscalYear(currentRun.currentFY + 1, currentRun.campaignSeed);
         this.add.text(40, 118, `NEXT YEAR · FY ${currentRun.currentFY + 1} · ${next.location}`, {
-            fontSize: '23px', color: '#8fffff', fontStyle: 'bold', wordWrap: { width: width - 80 }
+            fontSize: '29px', color: '#8fffff', fontStyle: 'bold', wordWrap: { width: width - 80 }
         });
         this.add.text(40, 148, `OBJECTIVE: ${next.objective}`, {
-            fontSize: '24px', color: '#ffffff', fontStyle: 'bold', wordWrap: { width: width - 80 }
+            fontSize: '30px', color: '#ffffff', fontStyle: 'bold', wordWrap: { width: width - 80 }
         });
 
         const visibleBatches = currentRun.productionQueue.slice(0, 4);
@@ -42,7 +42,7 @@ export class ReadinessScene extends Phaser.Scene {
             ).join('   |   ')}${currentRun.productionQueue.length > visibleBatches.length ? `   |   +${currentRun.productionQueue.length - visibleBatches.length} more queued` : ''}`
             : 'DELIVERY QUEUE: EMPTY';
         this.add.text(40, 183, queueSummary, {
-            fontSize: '16px', color: '#ffe6a1', wordWrap: { width: width - 80 }, lineSpacing: 1
+            fontSize: '22px', color: '#ffe6a1', wordWrap: { width: width - 80 }, lineSpacing: 1
         });
 
         this.renderTheaters(width);
@@ -97,11 +97,11 @@ export class ReadinessScene extends Phaser.Scene {
             const readinessColor = theater.readiness > 70 ? '#00ff88' : theater.readiness > 40 ? '#ffff00' : '#ff6666';
             const barHex = theater.readiness > 70 ? 0x00e67a : theater.readiness > 40 ? 0xffd166 : 0xff5a4f;
             this.add.text(38, y - 99, `${theater.name.toUpperCase()}  ·  ${role}`, {
-                fontSize: '25px', color: theater.id === 'active' ? '#8fffff' : '#ffffff', fontStyle: 'bold',
+                fontSize: '28px', color: theater.id === 'active' ? '#8fffff' : '#ffffff', fontStyle: 'bold',
                 wordWrap: { width: width - 320 }
             });
             this.add.text(width - 36, y - 99, `${Math.floor(theater.readiness)}% READY`, {
-                fontSize: '23px', color: readinessColor, fontStyle: 'bold'
+                fontSize: '29px', color: readinessColor, fontStyle: 'bold'
             }).setOrigin(1, 0);
 
             // Visual readiness bar
@@ -113,7 +113,7 @@ export class ReadinessScene extends Phaser.Scene {
                 const lineY = y - 62 + idx * 32;
                 const stock = theater.inventory[type] || 0;
                 this.add.text(45, lineY, `${label}: ${stock}`, {
-                    fontSize: '21px', color: idx < 2 ? '#ffffff' : '#cfe8ff'
+                    fontSize: '26px', color: idx < 2 ? '#ffffff' : '#cfe8ff'
                 });
 
                 if (theater.id !== 'active') {
@@ -122,14 +122,14 @@ export class ReadinessScene extends Phaser.Scene {
                         .setInteractive({ useHandCursor: true })
                         .on('pointerdown', () => this.chooseTransfer(theater.id, type, label));
                     this.add.text(buttonX, lineY + 12, `MOVE ${this.transferBatch}`, {
-                        fontSize: '16px', color: '#ffffff', fontStyle: 'bold'
+                        fontSize: '22px', color: '#ffffff', fontStyle: 'bold'
                     }).setOrigin(0.5);
                 }
             });
         });
 
         const selectorY = 238;
-        this.add.text(40, selectorY, 'TRANSFER BATCH', { fontSize: '19px', color: '#ffffff', fontStyle: 'bold' });
+        this.add.text(40, selectorY, 'TRANSFER BATCH', { fontSize: '26px', color: '#ffffff', fontStyle: 'bold' });
         [1, 5, 10].forEach((batch, idx) => {
             const x = 220 + idx * 96;
             const selected = this.transferBatch === batch;
@@ -139,10 +139,10 @@ export class ReadinessScene extends Phaser.Scene {
                     this.transferBatch = batch;
                     this.scene.restart();
                 });
-            this.add.text(x, selectorY + 15, `${batch}`, { fontSize: '20px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5);
+            this.add.text(x, selectorY + 15, `${batch}`, { fontSize: '28px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5);
         });
         this.add.text(525, selectorY + 2, 'Select a source munition to preview exact stock and readiness impact.', {
-            fontSize: '17px', color: '#cfe8ff', wordWrap: { width: width - 550 }
+            fontSize: '23px', color: '#cfe8ff', wordWrap: { width: width - 550 }
         });
     }
 
@@ -190,7 +190,7 @@ export class ReadinessScene extends Phaser.Scene {
         // Keep the preview in a consistent space above the theater cards.
         this.children.list.filter(child => child.getData('transferPreview')).forEach(child => child.destroy());
         this.add.text(40, 285, message, {
-            fontSize: '17px', color: '#fff3bf', wordWrap: { width: this.scale.width - 80 }, lineSpacing: 2
+            fontSize: '23px', color: '#fff3bf', wordWrap: { width: this.scale.width - 80 }, lineSpacing: 2
         }).setData('transferPreview', true);
     }
 }

@@ -22,8 +22,8 @@ describe('weapon wheel layout', () => {
         expect(weaponAmmoLabel(WeaponType.INTERCEPTOR, 2, true)).toBe('UNLIMITED (DOCTRINE)');
         expect(weaponAmmoLabel(WeaponType.INTERCEPTOR, 2, false)).toBe('2');
         expect(weaponAmmoLabel(WeaponType.GUN, 0, false)).toBe('UNLIMITED');
-        expect(weaponRangeLabel(WeaponType.GUN)).toBe('500px');
-        expect(isTargetInWeaponRange(WeaponType.GUN, 0, 0, 300, 400)).toBe(true);
-        expect(isTargetInWeaponRange(WeaponType.GUN, 0, 0, 301, 400)).toBe(false);
+        expect(weaponRangeLabel(WeaponType.GUN)).toBe('740px');
+        expect(isTargetInWeaponRange(WeaponType.GUN, 0, 0, 444, 592)).toBe(true);
+        expect(isTargetInWeaponRange(WeaponType.GUN, 0, 0, 445, 592)).toBe(false);
     });
 });

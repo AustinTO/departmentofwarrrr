@@ -23,7 +23,7 @@ export class EventScene extends Phaser.Scene {
         this.add.rectangle(0, 0, width, height, 0x040910, 0.68).setOrigin(0);
 
         this.add.text(width / 2, 118, `SUBCOMMITTEE ON APPROPRIATIONS  •  FY ${currentRun.currentFY}`, {
-            fontSize: '20px', color: '#ffd166', fontStyle: 'bold', letterSpacing: 2
+            fontSize: '28px', color: '#ffd166', fontStyle: 'bold', letterSpacing: 2
         }).setOrigin(0.5);
 
         this.add.text(width / 2, 182, 'CONGRESSIONAL HEARING', {
@@ -170,7 +170,7 @@ export class EventScene extends Phaser.Scene {
             .setStrokeStyle(4, 0xd8b85e);
 
         this.add.text(width / 2, height / 2 - 235, `WITNESS: ${event.speaker}`, {
-            fontSize: '20px', color: '#8fd7e8', fontStyle: 'bold', letterSpacing: 2
+            fontSize: '28px', color: '#8fd7e8', fontStyle: 'bold', letterSpacing: 2
         }).setOrigin(0.5);
 
         this.add.text(width / 2, height / 2 - 160, event.title, {
@@ -197,7 +197,7 @@ export class EventScene extends Phaser.Scene {
                 .setStrokeStyle(3, stroke)
                 .setInteractive({ useHandCursor: true });
             this.add.text(width / 2, y, choice.label, {
-                fontSize: '26px', color: '#ffffff', fontStyle: 'bold', align: 'center', wordWrap: { width: width - 130 }
+                fontSize: '31px', color: '#ffffff', fontStyle: 'bold', align: 'center', wordWrap: { width: width - 130 }
             }).setOrigin(0.5);
             button.on('pointerover', () => {
                 audioManager.playSynth('ui_hover');

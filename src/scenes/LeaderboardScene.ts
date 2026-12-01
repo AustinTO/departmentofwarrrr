@@ -23,7 +23,7 @@ export class LeaderboardScene extends Phaser.Scene {
         }).setOrigin(0.5);
 
         this.add.text(width / 2, 165, 'THE MORE YOU BURN, THE HIGHER YOU RANK', {
-            fontSize: '22px', color: '#ffcf66', fontStyle: 'bold'
+            fontSize: '29px', color: '#ffcf66', fontStyle: 'bold'
         }).setOrigin(0.5);
 
         const metrics = currentRun.combatMetrics;
@@ -34,7 +34,7 @@ export class LeaderboardScene extends Phaser.Scene {
             metrics.alliedContactsHit === 0 ? 'CLEAN CONTACT RECORD' : ''
         ].filter(Boolean);
         this.add.text(width / 2, 205, `RUN SEED ${currentRun.campaignSeed}  •  ${awards.join('  •  ') || 'NO COMMENDATIONS RECORDED'}`, {
-            fontSize: '18px', color: '#a8ff93', fontStyle: 'bold', align: 'center', wordWrap: { width: width - 80 }
+            fontSize: '26px', color: '#a8ff93', fontStyle: 'bold', align: 'center', wordWrap: { width: width - 80 }
         }).setOrigin(0.5);
 
         this.displayScores(width, height);

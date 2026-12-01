@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { PinballPhysics, type Side } from "./PinballPhysics";
 import { TableView } from "./TableView";
 import { ProcurementSystem } from "../game/ProcurementSystem";
-import { WeaponType } from "../game/config";
+import { WEAPON_CONFIGS, WeaponType } from "../game/config";
 import { currentRun } from "../state/RunState";
 import { PINBALL_BOARDS, PINBALL_BOARD_ORDER, type PinballBoardId } from "../game/PinballBoards";
 import { resolveBoardLayout } from "./table";
@@ -32,10 +32,12 @@ export class Procurement3DGame {
   private warChests = new Set<string>();
   private dropBank = new Set<string>();
   private disposed = false;
+  private calloutTimer?: number;
   private paused = false;
   private authorized = false;
   private boardLocked = false;
   private balls = 3;
+  private skillShotCollected = false;
   private charge = 0;
   private accumulator = 0;
   private lastTime = 0;
@@ -61,10 +63,10 @@ export class Procurement3DGame {
     this.root.setAttribute("aria-label", "Appropriations pinball");
     this.root.innerHTML = `
           <div class="machine-shell">
-            <header class="machine-header"><div class="agency-line"><span class="agency-seal">★</span><span>DEPARTMENT OF WARRR <small>PROCUREMENT DIVISION</small></span><button data-action="board" aria-label="Select procurement board">BOARD</button><button data-action="nudge" aria-label="Nudge table" title="Nudge table (W / Shift)">⇄</button><button data-action="camera" aria-label="Show 3D camera angle">◎</button><button data-action="pause" aria-label="Pause game">Ⅱ</button><button data-action="sound" aria-label="Mute sound">♪</button></div><div class="board-menu" hidden></div>
-              <div class="scoreboard"><div><span>CONTRACT VALUE</span><strong data-readout="budget">$0</strong></div><div><span>DELIVERY DELAY</span><strong data-readout="delay">+0.0 YR</strong></div><div><span>REQUIREMENTS</span><strong data-readout="balls">● ● ●</strong></div></div><div class="contract-preview" data-readout="preview"></div><div class="board-rule" data-readout="board-rule"></div>
+            <header class="machine-header"><div class="agency-line"><strong>Procurement</strong><button data-action="board" aria-label="Select procurement board">BOARD</button><button data-action="nudge" aria-label="Nudge table" title="Nudge table (W / Shift)">⇄</button><button data-action="camera" aria-label="Show 3D camera angle">◎</button><button data-action="pause" aria-label="Pause game">Ⅱ</button><button data-action="sound" aria-label="Mute sound">♪</button></div><div class="board-menu" hidden></div>
+              <div class="scoreboard"><div><span>VALUE</span><strong data-readout="budget">$0</strong></div><div><span>DELAY</span><strong data-readout="delay">+0.0 YR</strong></div><div><span>BALLS</span><strong data-readout="balls">● ● ●</strong></div></div><div class="contract-preview" data-readout="preview"></div><div class="machine-message"><span data-readout="objective">Qualify contracts 0/3</span><span class="pinball-callout" role="status" hidden></span></div>
             </header>
-            <div class="table-viewport" aria-label="Touch lower left or right playfield to flip. Drag the plunger down to launch."><div class="table-caption"><span>● LIVE HEARING</span><span data-readout="objective">LIGHT SUPPLEMENTAL RAMP</span></div><div class="load-message">Opening the hearing…</div><output class="debug-readout" hidden></output><div class="callout-layer" aria-hidden="true"></div><div class="plunger-gauge" hidden><span class="plunger-gauge-fill"></span></div><span class="plunger-hint" aria-hidden="true">PULL ↓</span><div class="touch-flippers"><button type="button" data-flipper="left" aria-label="Left flipper">LEFT FLIP</button><button type="button" data-flipper="right" aria-label="Right flipper">RIGHT FLIP</button></div></div>
+            <div class="table-viewport" aria-label="Touch lower left or right playfield to flip. Drag the plunger down to launch."><div class="load-message">Opening the hearing…</div><output class="debug-readout" hidden></output><div class="plunger-gauge" hidden><span class="plunger-gauge-fill"></span></div><span class="plunger-hint" aria-hidden="true">PULL ↓</span><div class="touch-flippers"><button type="button" data-flipper="left" aria-label="Left flipper">LEFT FLIP</button><button type="button" data-flipper="right" aria-label="Right flipper">RIGHT FLIP</button></div></div>
             <footer class="machine-footer"><div class="mission-strip"><span class="mission-light"></span><p data-readout="status">Pull the plunger down. Touch either lower side to flip.</p><span data-readout="combo">×1</span></div>
               <div class="bottom-line"><button data-action="discard">Discard draft &amp; exit</button><button data-action="authorize">Authorize ↗</button></div>
             </footer><div class="machine-dialog" hidden></div>
@@ -275,9 +277,11 @@ export class Procurement3DGame {
   }
   private renderBoardLabel() {
     const board = PINBALL_BOARDS[currentRun.selectedBoard];
-    this.root.querySelector<HTMLElement>('[data-action="board"]')!.textContent = board.name.replace(/ TABLE$/, "");
-    this.readout("board-rule").textContent = `${board.name} — ${this.ruleLabel(currentRun.selectedBoard)}`;
-    if (this.view) this.view.scene.background = new THREE.Color(board.accent).multiplyScalar(0.08);
+    const picker = this.root.querySelector<HTMLButtonElement>('[data-action="board"]')!;
+    picker.textContent = "Tables";
+    picker.title = board.name;
+    picker.setAttribute("aria-label", `Select procurement board. Current board: ${board.name}`);
+    if (this.view) this.view.scene.background = new THREE.Color(board.accent).multiplyScalar(0.024);
   }
   private ruleLabel(id: PinballBoardId) {
     return id === "audit_chamber" ? "Audit finds markup every 2 hits (×3 cap)" : id === "supplemental_stadium" ? "Stadium markup every 4 hits (×5 cap)" : "Markup every 3 hits (×4 cap)";
@@ -373,7 +377,7 @@ export class Procurement3DGame {
   private launch() {
     if (this.paused || this.authorized || this.switchingBoard) return;
     this.lockBoardSelection();
-    this.physics?.launch(Math.max(0.35, this.charge));
+    this.physics?.launch(Math.max(0.35, this.charge), !this.skillShotCollected);
     this.charge = 0;
   }
   setPaused(paused: boolean) {
@@ -483,13 +487,17 @@ export class Procurement3DGame {
     }
   }
   private spawnCallout(text: string, variant: "normal" | "jackpot" | "warn" | "tilt" = "normal") {
-    const layer = this.root.querySelector<HTMLElement>(".callout-layer");
-    if (!layer) return;
-    const node = document.createElement("div");
-    node.className = `pinball-callout pinball-callout--${variant}`;
-    node.textContent = text;
-    layer.append(node);
-    window.setTimeout(() => node.remove(), 1150);
+    const notice = this.root.querySelector<HTMLElement>(".pinball-callout")!;
+    const objective = this.readout("objective");
+    window.clearTimeout(this.calloutTimer);
+    notice.dataset.variant = variant;
+    notice.textContent = text;
+    notice.hidden = false;
+    objective.classList.add("message-replaced");
+    this.calloutTimer = window.setTimeout(() => {
+      notice.hidden = true;
+      objective.classList.remove("message-replaced");
+    }, 1650);
   }
   private weaponForFeature(id: string, isRamp: boolean): WeaponType {
     const unlocked = currentRun.availableWeapons();
@@ -505,8 +513,20 @@ export class Procurement3DGame {
   private processEvents() {
     for (const e of this.physics!.drainEvents()) {
       if (e.type === "launch") {
-        this.say("Requirement filed. Aim for the committee targets.");
+        this.say("Center post armed for one kickback. Aim for the committee targets.");
         synthSfx.play("pinball_launch");
+      }
+      if (e.type === "kickback") {
+        this.say("Center post fired. Catch the return with a flipper.");
+        this.spawnCallout("KICKBACK", "normal");
+        synthSfx.play("pinball_nudge");
+      }
+      if (e.type === "skill-shot") {
+        this.skillShotCollected = true;
+        const reward = this.contract.recordSkillShot();
+        this.say(reward.status);
+        this.spawnCallout(`SKILL SHOT +${this.contract.formatBudget(reward.scaledValue)}`, "jackpot");
+        synthSfx.play("pinball_jackpot");
       }
       if (e.type === "save") {
         this.say("GRACE PERIOD • Saved. Pull the plunger to refile.");
@@ -525,6 +545,7 @@ export class Procurement3DGame {
       }
       if (e.type === "drain") {
         this.balls--;
+        this.skillShotCollected = false;
         this.contract.state.combo = 0;
         this.nudgeCount = 0;
         this.tiltUntil = 0;
@@ -567,6 +588,15 @@ export class Procurement3DGame {
           delay = this.qualifiedContracts * 0.25;
           label = this.qualifiedContracts > 0 ? "CONTRACT AWARD COLLECTED" : "EMPTY AWARD CEREMONY";
           this.qualifiedContracts = 0;
+          if (this.warChests.size === 2) {
+            this.warChests.clear();
+            value += 10e9;
+            label = "WAR CHEST JACKPOT";
+            if (this.balls < 5) {
+              this.balls++;
+              label += " + EXTRA BALL";
+            }
+          }
         }
         if (e.id === "budget-printer") {
           this.printerHits++;
@@ -581,7 +611,7 @@ export class Procurement3DGame {
         if (e.id === "war-chest-left" || e.id === "war-chest-right") {
           this.warChests.add(e.id);
           value = 3e9;
-          label = this.warChests.size === 2 ? "WAR CHESTS FILLED — MULTIBALL QUALIFIED" : "WAR CHEST FILLED";
+          label = this.warChests.size === 2 ? "WAR CHESTS FILLED • SHOOT AWARD" : "WAR CHEST FILLED";
         }
         if (["drop-bid", "drop-review", "drop-approve"].includes(e.id)) {
           this.dropBank.add(e.id);
@@ -617,11 +647,11 @@ export class Procurement3DGame {
         }
         if (this.layout.bonusTargets.some((target) => target.id === e.id)) {
           this.targets.add(e.id);
-          value = 1e9;
-          label =
-            this.targets.size === 3
-              ? "SUPPLEMENTAL RAMP LIT"
-              : "COMMITTEE VOTE SECURED";
+          if (e.id === "ramp-review") {
+            value = 1e9;
+            label = "RAMP REVIEW SECURED";
+          }
+          if (this.targets.size === 3) label += " • SUPPLEMENTAL RAMP LIT";
           this.view!.setTargets(this.targets);
         }
         if (e.type === "ramp") {
@@ -688,21 +718,24 @@ export class Procurement3DGame {
       i < this.balls ? "●" : "○",
     ).join(" ");
     const units = Object.values(this.contract.state.items).reduce((sum, n) => sum + (n ?? 0), 0);
-    const types = Object.entries(this.contract.state.items).filter(([, n]) => (n ?? 0) > 0).map(([type, quantity]) => `${quantity}×${type}`).join(", ") || "no units yet";
+    const types = Object.entries(this.contract.state.items).filter(([, n]) => (n ?? 0) > 0).map(([type, quantity]) => `${quantity}× ${(WEAPON_CONFIGS[type as WeaponType]?.shortLabel ?? type)}`).join(", ") || "no units yet";
     const speed = currentRun.activeDoctrine?.effect.productionSpeed ?? 1;
     const eta = currentRun.currentFY + Math.max(1, Math.ceil(this.contract.state.leadTimeDelay / speed));
     const profit = this.contract.state.value * 0.15 * (currentRun.activeDoctrine?.effect.profitMargin ?? 1);
-    this.readout("preview").textContent = `Draft: ${types} (${units} total) • cost ${this.contract.formatBudget(this.contract.state.value)} • profit ${this.contract.formatBudget(profit)} • FY ${eta} • Active Operation`;
+    this.readout("preview").textContent = `Draft: ${types} (${units} total) • profit ${this.contract.formatBudget(profit)} • FY ${eta}`;
     const comboMult = this.contract.comboMultiplier();
     const comboEl = this.readout("combo");
     comboEl.textContent = `×${comboMult}`;
     comboEl.classList.toggle("combo-hot", comboMult >= 3);
     this.view?.setComboLevel(comboMult);
+    const skillTarget = this.physics?.skillTarget;
     this.readout("objective").textContent =
+      skillTarget ? `SKILL SHOT • SHOOT ${skillTarget.slice(5).toUpperCase()}` :
       this.warChests.size === 2
-        ? "WAR CHEST MULTIBALL QUALIFIED"
+        ? "SHOOT AWARD • WAR CHEST JACKPOT"
         : this.dropBank.size === 3
           ? "NO-BID CONTRACT RAMP LIT"
+          : this.targets.size === 3 ? "SHOOT SUPPLEMENTAL RAMP"
           : this.qualifiedContracts > 0
             ? `SHOOT AWARD • ${this.qualifiedContracts} CONTRACTS READY`
             : `QUALIFY CONTRACTS ${this.qualifiedContracts}/3`;
@@ -784,6 +817,7 @@ export class Procurement3DGame {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    window.clearTimeout(this.calloutTimer);
     cancelAnimationFrame(this.raf);
     this.abort.abort();
     this.resizeObserver?.disconnect();

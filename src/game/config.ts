@@ -37,6 +37,7 @@ export interface WeaponConfig {
     unlockMansions?: number;
     iconFrame: number;
     shortLabel: string;
+    role: string;
 }
 
 /** Range is measured in game-space pixels from the launch base to the aim point. */
@@ -60,26 +61,28 @@ export const WEAPON_CONFIGS: Record<WeaponType, WeaponConfig> = {
     [WeaponType.GUN]: {
         name: WeaponType.GUN,
         cost: 1500,
-        range: 500,
-        reloadTime: 75,
-        color: 0xcccccc,
-        radius: 20,
-        description: 'Cheap, reliable, and uses up the lead stockpiles.',
+        range: 740,
+        reloadTime: 180,
+        color: 0xffe5a6,
+        radius: 45,
+        description: 'Automatic close defense while selected. Each burst stops at the first target.',
         behavior: 'gun',
         iconFrame: 0,
-        shortLabel: 'VULCAN'
+        shortLabel: 'VULCAN',
+        role: 'Sentry'
     },
     [WeaponType.JAMMER]: {
         name: WeaponType.JAMMER,
         cost: 125000,
-        range: 600,
+        range: 1550,
         reloadTime: 2800,
         color: 0x00ffff,
         radius: 230,
-        description: "Non-kinetic disruption. High contractor markup for 'software updates'.",
+        description: "A lingering field disables hostile traffic while allied couriers pass safely.",
         behavior: 'jammer',
         iconFrame: 1,
-        shortLabel: 'JAMMER'
+        shortLabel: 'JAMMER',
+        role: 'Field'
     },
     [WeaponType.INTERCEPTOR]: {
         name: WeaponType.INTERCEPTOR,
@@ -92,7 +95,8 @@ export const WEAPON_CONFIGS: Record<WeaponType, WeaponConfig> = {
         behavior: 'interceptor',
         limitedAmmo: true,
         iconFrame: 2,
-        shortLabel: 'SM-3'
+        shortLabel: 'SM-3',
+        role: 'Burst'
     },
     [WeaponType.INTERCEPTOR_BLOCK_II]: {
         name: WeaponType.INTERCEPTOR_BLOCK_II,
@@ -105,7 +109,8 @@ export const WEAPON_CONFIGS: Record<WeaponType, WeaponConfig> = {
         behavior: 'interceptor',
         limitedAmmo: true,
         iconFrame: 3,
-        shortLabel: 'SM-6'
+        shortLabel: 'SM-6',
+        role: 'Heavy'
     },
     [WeaponType.HYDRA]: {
         name: WeaponType.HYDRA,
@@ -114,13 +119,14 @@ export const WEAPON_CONFIGS: Record<WeaponType, WeaponConfig> = {
         reloadTime: 2200,
         color: 0xff6633,
         radius: 160,
-        description: 'Splits into heat-seeking warheads that chase three separate threats.',
+        description: 'Three blasts spread across the aimed lane.',
         behavior: 'hydra_split',
         limitedAmmo: true,
         unlockFy: 2027,
         unlockMansions: 1,
         iconFrame: 4,
-        shortLabel: 'HYDRA'
+        shortLabel: 'HYDRA',
+        role: 'Spread'
     },
     [WeaponType.RAILGUN]: {
         name: WeaponType.RAILGUN,
@@ -128,14 +134,15 @@ export const WEAPON_CONFIGS: Record<WeaponType, WeaponConfig> = {
         range: 2200,
         reloadTime: 1600,
         color: 0x66ccff,
-        radius: 40,
+        radius: 65,
         description: 'Piercing electromagnetic slug. One shot, multiple kills along the line.',
         behavior: 'railgun',
         limitedAmmo: true,
         unlockFy: 2028,
         unlockMansions: 4,
         iconFrame: 5,
-        shortLabel: 'RAIL'
+        shortLabel: 'RAIL',
+        role: 'Pierce'
     },
     [WeaponType.SEEKER]: {
         name: WeaponType.SEEKER,
@@ -150,7 +157,8 @@ export const WEAPON_CONFIGS: Record<WeaponType, WeaponConfig> = {
         unlockFy: 2029,
         unlockMansions: 8,
         iconFrame: 6,
-        shortLabel: 'SEEKER'
+        shortLabel: 'SEEKER',
+        role: 'Homing'
     }
 };
 

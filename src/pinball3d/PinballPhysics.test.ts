@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it } from "vitest";
-import { PinballPhysics } from "./PinballPhysics";
+import { PinballPhysics, worldPoint } from "./PinballPhysics";
 import { TABLE, resolveBoardLayout } from "./table";
 import { PINBALL_BOARD_ORDER } from "../game/PinballBoards";
 
@@ -12,15 +12,71 @@ async function create(layout = resolveBoardLayout()) {
   return physics;
 }
 describe("real Rapier playability", () => {
-  it.each(PINBALL_BOARD_ORDER)("keeps every %s launch power in the shooter exit", async (board) => {
+  it.each(PINBALL_BOARD_ORDER)("scores only the lit bank target on the first upfield bank shot on %s", async board => {
+    const layout = resolveBoardLayout(board);
+    const p = await create(layout);
+    for (const correct of [true, false]) {
+      p.reset();
+      p.launch();
+      const target = layout.featureTargets.find(f => f.kind === "drop" && (f.id === p.skillTarget) === correct)!;
+      const feed = (x: number, z: number, vz: number) => {
+        p.ball.setTranslation(worldPoint([x, 0.019, z]), true);
+        p.ball.setLinvel(worldPoint([0, 0, vz]), true);
+        p.step(1 / 120, idle, false);
+      };
+      feed(target.x, target.z - 0.01, 0.5);
+      expect(p.drainEvents().some(e => e.type === "skill-shot")).toBe(false);
+      for (let i = 0; i < 40; i++) feed(target.x, target.z, 0);
+      expect(p.drainEvents().filter(e => e.id === target.id)).toHaveLength(0);
+      feed(0.08, 0.38, 0.2);
+      feed(target.x, target.z + 0.01, -0.5);
+      expect(p.drainEvents().filter(e => e.type === "skill-shot")).toHaveLength(correct ? 1 : 0);
+      expect(p.skillTarget).toBeUndefined();
+    }
+    p.reset();
+    p.launch(0.7, false);
+    expect(p.skillTarget).toBeUndefined();
+  });
+
+  it.each(PINBALL_BOARD_ORDER)("kicks a center feed back once per launch on %s", async (board) => {
+    const p = await create(resolveBoardLayout(board));
+    const feedCenter = () => {
+      p.ball.setTranslation(worldPoint([0, 0.018, 0.30]), true);
+      p.ball.setLinvel(worldPoint([0, 0, 1]), true);
+    };
+    for (const direction of [-1, 1]) {
+      expect(p.launchPostRaised).toBe(false);
+      p.launch();
+      expect(p.launchPostRaised).toBe(true);
+      feedCenter();
+      for (let i = 0; i < 60 && p.launchPostRaised; i++) p.step(1 / 120, idle, false);
+      expect(p.drainEvents().filter(e => e.type === "kickback")).toHaveLength(1);
+      expect(p.velocity.z).toBeLessThan(-0.4);
+      expect(Math.sign(p.velocity.x)).toBe(direction);
+      expect(p.launchPostRaised).toBe(false);
+      feedCenter();
+      for (let i = 0; i < 120 && p.state === "playing"; i++) p.step(1 / 120, idle, false);
+      expect(p.state).toBe("drained");
+      p.reset();
+    }
+  });
+
+  it.each(PINBALL_BOARD_ORDER)("gives each %s plunge a playable return or kickback before draining", async (board) => {
     for (const power of [0, 0.2, 0.35, 0.5, 0.7, 0.85, 1]) {
       const p = await create(resolveBoardLayout(board));
       p.launch(power);
       let minZ = 1;
-      for (let i = 0; i < 600 && p.state === "playing"; i++) {
+      let playableReturn = false;
+      for (let i = 0; i < 2400 && p.state === "playing"; i++) {
         p.step(1 / 120, idle, false);
-        minZ = Math.min(minZ, p.ballPosition.z);
+        const { x, y, z } = p.ballPosition;
+        minZ = Math.min(minZ, z);
+        const overFlipper = Math.abs(x) >= 0.035 && Math.abs(x) <= 0.14 &&
+          z >= 0.36 && z <= 0.43 && y < 0.05;
+        playableReturn ||= overFlipper || !p.launchPostRaised;
+        if (playableReturn && minZ < -0.42) break;
       }
+      expect(playableReturn || p.state === "playing", `${board}, launch power ${power}`).toBe(true);
       expect(minZ, `${board}, launch power ${power}`).toBeLessThan(-0.42);
       p.dispose();
       physics = undefined;

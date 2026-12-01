@@ -19,7 +19,7 @@ export class DoctrineScene extends Phaser.Scene {
 
         this.add.rectangle(width / 2, 62, width - 90, 56, 0x071a26, 0.9).setStrokeStyle(2, 0x3b8095);
         this.add.text(width / 2, 62, `FY ${currentRun.currentFY}   •   READINESS ${Math.floor(currentRun.globalReadiness)}%   •   MANSIONS ${currentRun.mansionsBuilt}   •   SEED ${currentRun.campaignSeed}`, {
-            fontSize: '20px', color: '#a8e6f0', fontStyle: 'bold', letterSpacing: 1
+            fontSize: '28px', color: '#a8e6f0', fontStyle: 'bold', letterSpacing: 1
         }).setOrigin(0.5);
 
         this.add.text(width / 2, 152, 'SELECT FISCAL YEAR DOCTRINE', {
@@ -31,7 +31,7 @@ export class DoctrineScene extends Phaser.Scene {
         }).setOrigin(0.5);
 
         this.add.text(width / 2, 218, currentRun.lastEventConsequence || 'CHOOSE THE POLICY THAT WILL SHAPE YOUR NEXT DISASTER', {
-            fontSize: '22px', color: '#ffd166', fontStyle: 'bold', align: 'center', wordWrap: { width: width - 100 }
+            fontSize: '29px', color: '#ffd166', fontStyle: 'bold', align: 'center', wordWrap: { width: width - 100 }
         }).setOrigin(0.5);
 
         this.renderDoctrines(width, height);
@@ -96,7 +96,7 @@ export class DoctrineScene extends Phaser.Scene {
 
             const accent = this.add.rectangle(-(width - 110) / 2 + 12, 0, 10, 310, 0x3ad8f0, 0.95);
             const optLabel = this.add.text(-(width - 110) / 2 + 38, -148, `DIRECTIVE 0${i + 1}`, {
-                fontSize: '19px', color: '#8ab7c7', fontStyle: 'bold', letterSpacing: 2
+                fontSize: '26px', color: '#8ab7c7', fontStyle: 'bold', letterSpacing: 2
             });
             const nameText = this.add.text(0, -86, doctrine.name, {
                 fontSize: '40px',
@@ -107,7 +107,7 @@ export class DoctrineScene extends Phaser.Scene {
             }).setOrigin(0.5);
 
             const descText = this.add.text(0, 2, doctrine.description, {
-                fontSize: '28px',
+                fontSize: '34px',
                 color: '#edf7fc',
                 align: 'center',
                 wordWrap: { width: width - 200 },
@@ -125,7 +125,7 @@ export class DoctrineScene extends Phaser.Scene {
                 const cx = -totalW / 2 + chipW / 2 + cIdx * (chipW + gap);
                 const bg = this.add.rectangle(cx, 118, chipW, 46, chip.color, 0.96).setStrokeStyle(2, 0x7ab8cc, 0.6);
                 const lbl = this.add.text(cx, 118, chip.label, {
-                    fontSize: '17px', color: chip.text, fontStyle: 'bold'
+                    fontSize: '23px', color: chip.text, fontStyle: 'bold'
                 }).setOrigin(0.5);
                 group.add([bg, lbl]);
             });

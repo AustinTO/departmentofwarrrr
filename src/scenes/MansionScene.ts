@@ -104,7 +104,7 @@ export class MansionScene extends Phaser.Scene {
         g.strokePath();
 
         this.add.text(width - 42, 318, 'POTOMAC RIVER • PRIVATE DOCKS', {
-            fontSize: '12px', color: '#78d2e2', fontStyle: 'bold', letterSpacing: 2
+            fontSize: '20px', color: '#78d2e2', fontStyle: 'bold', letterSpacing: 2
         }).setOrigin(1, 0.5).setAngle(22).setAlpha(0.6).setDepth(2);
     }
 
@@ -122,20 +122,20 @@ export class MansionScene extends Phaser.Scene {
 
         // Key metrics row
         this.add.text(50, 92, `ESTATES: ${currentRun.mansionsBuilt}`, {
-            fontSize: '21px', color: '#a8ff93', fontStyle: 'bold'
+            fontSize: '29px', color: '#a8ff93', fontStyle: 'bold'
         }).setDepth(31);
         this.add.text(width / 2, 92, `SLUSH FUND: ${this.formatMoney(currentRun.executiveWealth)}`, {
-            fontSize: '22px', color: '#ffd166', fontStyle: 'bold'
+            fontSize: '30px', color: '#ffd166', fontStyle: 'bold'
         }).setOrigin(0.5, 0).setDepth(31);
         this.add.text(width - 50, 92, `AMENITIES: ${bonuses.totalAmenities}`, {
-            fontSize: '21px', color: '#8ef5ff', fontStyle: 'bold'
+            fontSize: '29px', color: '#8ef5ff', fontStyle: 'bold'
         }).setOrigin(1, 0).setDepth(31);
 
         // Active McLean empire perks strip
         const profitPct = Math.round((bonuses.profitMultiplier - 1) * 100);
         const pinballPct = Math.round((bonuses.pinballValueMultiplier - 1) * 100);
         this.add.text(50, 128, `EMPIRE PERKS:  +${profitPct}% PROFIT MARGIN   •   +${pinballPct}% PINBALL MARKUPS`, {
-            fontSize: '17px', color: '#d8f4e2', fontStyle: 'bold'
+            fontSize: '24px', color: '#d8f4e2', fontStyle: 'bold'
         }).setDepth(31);
 
         // Optics Heat Meter
@@ -143,7 +143,7 @@ export class MansionScene extends Phaser.Scene {
         const heatColorHex = heat >= 70 ? 0xff5a4f : heat >= 35 ? 0xffb84d : 0x5be399;
         const heatColorStr = heat >= 70 ? '#ff7a6b' : heat >= 35 ? '#ffd166' : '#a8ff93';
         this.add.text(50, 160, `OPTICS HEAT: ${heat}/100 (${bonuses.opticsStatus})`, {
-            fontSize: '16px', color: heatColorStr, fontStyle: 'bold'
+            fontSize: '23px', color: heatColorStr, fontStyle: 'bold'
         }).setDepth(31);
 
         const meterX = 435;
@@ -165,7 +165,7 @@ export class MansionScene extends Phaser.Scene {
 
         if (unlocked.length === 0) {
             this.add.text(width / 2, 240, 'PRIVATE INFRASTRUCTURE UNLOCKS AT 2 MANSIONS  •  TAP ANY BUILT ESTATE TO BOLT ON LUXURY AMENITIES', {
-                fontSize: '15px', color: '#9ec4b0', fontStyle: 'bold', align: 'center', wordWrap: { width: width - 80 }
+                fontSize: '22px', color: '#9ec4b0', fontStyle: 'bold', align: 'center', wordWrap: { width: width - 80 }
             }).setOrigin(0.5).setDepth(31);
             return;
         }
@@ -174,7 +174,7 @@ export class MansionScene extends Phaser.Scene {
             const x = 100 + index * 168;
             this.add.image(x, 228, 'sheet_mansion_infra', item.frame).setDisplaySize(46, 46).setDepth(31);
             this.add.text(x, 257, item.label, {
-                fontSize: '11px', color: '#e6f5ea', fontStyle: 'bold', align: 'center', wordWrap: { width: 150 }
+                fontSize: '18px', color: '#e6f5ea', fontStyle: 'bold', align: 'center', wordWrap: { width: 150 }
             }).setOrigin(0.5, 0).setDepth(31);
         });
     }
@@ -204,15 +204,15 @@ export class MansionScene extends Phaser.Scene {
             // Decorative parcel header ribbon
             this.mapRoot.add(this.add.rectangle(width / 2, y + 26, width - 68, 44, 0x071a12, unlocked ? 0.65 : 0.45));
             this.mapRoot.add(this.add.text(56, y + 14, district.name, {
-                fontSize: '21px', color: unlocked ? '#fff3bd' : '#8da0a6', fontStyle: 'bold'
+                fontSize: '29px', color: unlocked ? '#fff3bd' : '#8da0a6', fontStyle: 'bold'
             }));
             this.mapRoot.add(this.add.text(width - 56, y + 16, unlocked ? district.subtitle : `LOCKED • ${district.unlockAt} MANSIONS`, {
-                fontSize: '14px', color: unlocked ? '#c7ebd4' : '#8da0a6', fontStyle: 'bold'
+                fontSize: '21px', color: unlocked ? '#c7ebd4' : '#8da0a6', fontStyle: 'bold'
             }).setOrigin(1, 0));
 
             if (!unlocked) {
                 this.mapRoot.add(this.add.text(width / 2, y + 146, `ZONING PENDING  •  BUILD ${district.unlockAt - built} MORE ESTATE${district.unlockAt - built === 1 ? '' : 'S'} TO REZONE`, {
-                    fontSize: '18px', color: '#9bb2b8', fontStyle: 'bold'
+                    fontSize: '25px', color: '#9bb2b8', fontStyle: 'bold'
                 }).setOrigin(0.5));
                 return;
             }
@@ -223,10 +223,10 @@ export class MansionScene extends Phaser.Scene {
                 // Empty first lot satirical plaque
                 this.mapRoot.add(this.add.rectangle(width / 2, y + 148, width - 160, 128, 0x0c2c1e, 0.72).setStrokeStyle(2, 0x8bc99b));
                 this.mapRoot.add(this.add.text(width / 2, y + 128, 'FUTURE SITE OF EXECUTIVE COMPOUND #1', {
-                    fontSize: '24px', color: '#ffd166', fontStyle: 'bold'
+                    fontSize: '31px', color: '#ffd166', fontStyle: 'bold'
                 }).setOrigin(0.5));
                 this.mapRoot.add(this.add.text(width / 2, y + 166, 'ZONING PRE-APPROVED  •  REACH $2.0B CONTRACTOR PROFIT TO BREAK GROUND', {
-                    fontSize: '16px', color: '#cfead8', fontStyle: 'bold'
+                    fontSize: '23px', color: '#cfead8', fontStyle: 'bold'
                 }).setOrigin(0.5));
                 return;
             }
@@ -251,7 +251,7 @@ export class MansionScene extends Phaser.Scene {
 
             if (overflow > 0) {
                 this.mapRoot.add(this.add.text(width - 62, y + districtHeight - 36, `+${overflow} CLUSTERED ESTATES`, {
-                    fontSize: '16px', color: '#fff3bd', fontStyle: 'bold'
+                    fontSize: '23px', color: '#fff3bd', fontStyle: 'bold'
                 }).setOrigin(1));
             }
 
@@ -298,13 +298,13 @@ export class MansionScene extends Phaser.Scene {
         if (amenityCount > 0) {
             const pipText = '★'.repeat(Math.min(6, amenityCount));
             this.mapRoot.add(this.add.text(x, y - 34, pipText, {
-                fontSize: '14px', color: '#ffd166', fontStyle: 'bold', stroke: '#000000', strokeThickness: 4
+                fontSize: '21px', color: '#ffd166', fontStyle: 'bold', stroke: '#000000', strokeThickness: 4
             }).setOrigin(0.5));
         }
 
         // Compact label
         this.mapRoot.add(this.add.text(x, y + 32, variant.name.split(' ')[0], {
-            fontSize: '11px',
+            fontSize: '18px',
             color: '#ffffff',
             fontStyle: 'bold',
             stroke: '#000000',
@@ -365,7 +365,7 @@ export class MansionScene extends Phaser.Scene {
             const cone = this.add.triangle(0, 48, -28, 42, 28, 42, 0, 0, 0xff4b4b, 0.22);
             const hull = this.add.ellipse(0, 0, 56, 22, 0x3b1212).setStrokeStyle(2, 0xff7a6b);
             const label = this.add.text(0, 0, 'IG AUDIT', {
-                fontSize: '10px', color: '#ffd166', fontStyle: 'bold'
+                fontSize: '17px', color: '#ffd166', fontStyle: 'bold'
             }).setOrigin(0.5);
             drone.add([cone, hull, label]);
             this.dioramaLayer.add(drone);
@@ -396,7 +396,7 @@ export class MansionScene extends Phaser.Scene {
             .setOrigin(0, 0.5)
             .setDepth(31);
         this.add.text(width / 2, height - 260, `NEXT ESTATE: ${this.formatMoney(nextCost)} (${Math.round(progress * 100)}%)  •  ${nextLabel}`, {
-            fontSize: '17px', color: '#ffe68c', fontStyle: 'bold', align: 'center', wordWrap: { width: width - 80 }
+            fontSize: '24px', color: '#ffe68c', fontStyle: 'bold', align: 'center', wordWrap: { width: width - 80 }
         }).setOrigin(0.5).setDepth(31);
     }
 
@@ -412,7 +412,7 @@ export class MansionScene extends Phaser.Scene {
         prBtn.on('pointerover', () => { audioManager.playSynth('ui_hover'); prBtn.setStrokeStyle(5, 0xffffff); });
         prBtn.on('pointerout', () => prBtn.setStrokeStyle(3, 0xffd166));
         this.add.text(192, y, 'PR LAUNDERING\nCOOL OPTICS', {
-            fontSize: '21px', color: '#ffe8a3', fontStyle: 'bold', align: 'center'
+            fontSize: '29px', color: '#ffe8a3', fontStyle: 'bold', align: 'center'
         }).setOrigin(0.5).setDepth(36);
 
         // 2. Upgrade Estate shortcut button
@@ -432,7 +432,7 @@ export class MansionScene extends Phaser.Scene {
         upgBtn.on('pointerover', () => { audioManager.playSynth('ui_hover'); upgBtn.setStrokeStyle(5, 0xffffff); });
         upgBtn.on('pointerout', () => upgBtn.setStrokeStyle(3, 0x7df4ff));
         this.add.text(512, y, 'BOLT-ON LUXURY\nAMENITIES', {
-            fontSize: '21px', color: '#dffaff', fontStyle: 'bold', align: 'center'
+            fontSize: '29px', color: '#dffaff', fontStyle: 'bold', align: 'center'
         }).setOrigin(0.5).setDepth(36);
 
         // 3. Next Fiscal Year button
@@ -448,7 +448,7 @@ export class MansionScene extends Phaser.Scene {
         nextBtn.on('pointerover', () => { audioManager.playSynth('ui_hover'); nextBtn.setStrokeStyle(5, 0xffffff); });
         nextBtn.on('pointerout', () => nextBtn.setStrokeStyle(3, 0xa8ff93));
         this.add.text(width - 196, y, 'NEXT FISCAL\nYEAR →', {
-            fontSize: '24px', color: '#ffffff', fontStyle: 'bold', align: 'center'
+            fontSize: '31px', color: '#ffffff', fontStyle: 'bold', align: 'center'
         }).setOrigin(0.5).setDepth(36);
     }
 
@@ -473,17 +473,17 @@ export class MansionScene extends Phaser.Scene {
 
         // Top estate showcase
         root.add(this.add.text(width / 2, height / 2 - 610, `ESTATE #${estate.index + 1}  •  ${district?.name ?? 'MCLEAN'}`, {
-            fontSize: '20px', color: '#9ed9b6', fontStyle: 'bold', letterSpacing: 2
+            fontSize: '27px', color: '#9ed9b6', fontStyle: 'bold', letterSpacing: 2
         }).setOrigin(0.5));
         root.add(this.add.image(width / 2 - 260, height / 2 - 510, 'sheet_mansion_estates', variant.frame).setDisplaySize(190, 134));
         root.add(this.add.text(width / 2 - 140, height / 2 - 555, variant.name, {
             fontSize: '32px', color: '#ffd166', fontStyle: 'bold'
         }));
         root.add(this.add.text(width / 2 - 140, height / 2 - 512, `${variant.subtitle}  •  FY ${estate.fiscalYear}`, {
-            fontSize: '18px', color: '#d6f2e2', fontStyle: 'bold'
+            fontSize: '25px', color: '#d6f2e2', fontStyle: 'bold'
         }));
         root.add(this.add.text(width / 2 - 140, height / 2 - 480, `FUNDED BY: ${estate.program}`, {
-            fontSize: '16px', color: '#a8ff93', fontStyle: 'bold'
+            fontSize: '23px', color: '#a8ff93', fontStyle: 'bold'
         }));
 
         // Blueprint swap button
@@ -499,11 +499,11 @@ export class MansionScene extends Phaser.Scene {
             });
         root.add(swapBtn);
         root.add(this.add.text(width / 2 + 275, height / 2 - 442, 'REMODEL STYLE ↻', {
-            fontSize: '16px', color: '#dffaff', fontStyle: 'bold'
+            fontSize: '23px', color: '#dffaff', fontStyle: 'bold'
         }).setOrigin(0.5));
 
         root.add(this.add.text(width / 2, height / 2 - 388, `VANITY AMENITIES  •  SLUSH FUND: ${this.formatMoney(currentRun.executiveWealth)}`, {
-            fontSize: '21px', color: '#ffe68c', fontStyle: 'bold'
+            fontSize: '29px', color: '#ffe68c', fontStyle: 'bold'
         }).setOrigin(0.5));
 
         // 6 Amenity rows
@@ -516,13 +516,13 @@ export class MansionScene extends Phaser.Scene {
             root.add(bg);
 
             root.add(this.add.text(102, rowY - 40, amenity.name, {
-                fontSize: '23px', color: hasIt ? '#a8ff93' : '#ffffff', fontStyle: 'bold'
+                fontSize: '30px', color: hasIt ? '#a8ff93' : '#ffffff', fontStyle: 'bold'
             }));
             root.add(this.add.text(102, rowY - 8, `${amenity.tag}   •   +${amenity.heat} OPTICS HEAT`, {
-                fontSize: '16px', color: '#ffd166', fontStyle: 'bold'
+                fontSize: '23px', color: '#ffd166', fontStyle: 'bold'
             }));
             root.add(this.add.text(102, rowY + 18, amenity.blurb, {
-                fontSize: '15px', color: '#cbe3d6', wordWrap: { width: width - 410 }
+                fontSize: '22px', color: '#cbe3d6', wordWrap: { width: width - 410 }
             }));
 
             const btnFill = hasIt ? 0x20543a : canAfford ? 0x0b7a42 : 0x2e3b38;
@@ -578,7 +578,7 @@ export class MansionScene extends Phaser.Scene {
             fontSize: '36px', color: '#ffd166', fontStyle: 'bold'
         }).setOrigin(0.5));
         root.add(this.add.text(width / 2, height / 2 - 380, `SLUSH FUND: ${this.formatMoney(currentRun.executiveWealth)}   •   OPTICS HEAT: ${bonuses.opticsHeat}/100 (${bonuses.opticsStatus})`, {
-            fontSize: '20px', color: '#b5e8ff', fontStyle: 'bold'
+            fontSize: '27px', color: '#b5e8ff', fontStyle: 'bold'
         }).setOrigin(0.5));
 
         PR_STUNTS.forEach((stunt, idx) => {
@@ -596,17 +596,17 @@ export class MansionScene extends Phaser.Scene {
                 stunt.nextFyPinballBonus > 0 ? `+${Math.round(stunt.nextFyPinballBonus * 100)}% NEXT FY PINBALL` : ''
             ].filter(Boolean).join('   •   ');
             root.add(this.add.text(106, rowY - 28, effectTags, {
-                fontSize: '17px', color: '#a8ff93', fontStyle: 'bold'
+                fontSize: '24px', color: '#a8ff93', fontStyle: 'bold'
             }));
             root.add(this.add.text(106, rowY + 6, stunt.blurb, {
-                fontSize: '18px', color: '#d4e4f0', wordWrap: { width: width - 420 }
+                fontSize: '25px', color: '#d4e4f0', wordWrap: { width: width - 420 }
             }));
 
             const btn = this.add.rectangle(width - 196, rowY, 210, 80, canAfford ? 0x875c12 : 0x323d47, 0.98)
                 .setStrokeStyle(2, canAfford ? 0xffe48f : 0x5c6d7a);
             root.add(btn);
             root.add(this.add.text(width - 196, rowY, `EXECUTE\n${this.formatMoney(stunt.cost)}`, {
-                fontSize: '19px', color: canAfford ? '#ffffff' : '#8fa0ad', fontStyle: 'bold', align: 'center'
+                fontSize: '26px', color: canAfford ? '#ffffff' : '#8fa0ad', fontStyle: 'bold', align: 'center'
             }).setOrigin(0.5));
 
             if (canAfford) {
@@ -672,10 +672,10 @@ export class MansionScene extends Phaser.Scene {
             fontSize: '34px', color: '#ffffff', fontStyle: 'bold'
         }).setOrigin(0.5));
         card.add(this.add.text(0, 114, `${district?.name ?? 'MCLEAN'}  •  FY ${estate.fiscalYear}  •  ${variant.perkSummary}`, {
-            fontSize: '18px', color: '#a8ff93', fontStyle: 'bold', align: 'center', wordWrap: { width: 760 }
+            fontSize: '25px', color: '#a8ff93', fontStyle: 'bold', align: 'center', wordWrap: { width: 760 }
         }).setOrigin(0.5));
         card.add(this.add.text(0, 166, quote, {
-            fontSize: '18px', color: '#ffe8a3', fontStyle: 'italic', align: 'center', wordWrap: { width: 740 }
+            fontSize: '25px', color: '#ffe8a3', fontStyle: 'italic', align: 'center', wordWrap: { width: 740 }
         }).setOrigin(0.5));
 
         const dismissBtn = this.add.rectangle(0, 244, 340, 68, 0x0b7a42, 0.98)
@@ -687,7 +687,7 @@ export class MansionScene extends Phaser.Scene {
             });
         card.add(dismissBtn);
         card.add(this.add.text(0, 244, 'POP CHAMPAGNE 🥂', {
-            fontSize: '24px', color: '#ffffff', fontStyle: 'bold'
+            fontSize: '31px', color: '#ffffff', fontStyle: 'bold'
         }).setOrigin(0.5));
 
         this.tweens.add({
@@ -698,7 +698,7 @@ export class MansionScene extends Phaser.Scene {
     private showToast(message: string, color: string) {
         const { width } = this.scale;
         const toast = this.add.text(width / 2, 294, message, {
-            fontSize: '20px', color, fontStyle: 'bold', backgroundColor: '#071a12',
+            fontSize: '27px', color, fontStyle: 'bold', backgroundColor: '#071a12',
             padding: { x: 16, y: 8 }, stroke: '#000000', strokeThickness: 4
         }).setOrigin(0.5).setDepth(2300);
         this.tweens.add({

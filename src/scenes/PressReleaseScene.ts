@@ -23,7 +23,7 @@ export class PressReleaseScene extends Phaser.Scene {
         this.add.rectangle(width / 2, 232, width - 140, 3, 0xd6b868, 0.7);
 
         this.add.text(width / 2, 134, 'DEPARTMENT OF WARRR  •  OFFICE OF PUBLIC AFFAIRS', {
-            fontSize: '20px',
+            fontSize: '28px',
             color: '#9bcbd4',
             fontStyle: 'bold',
             letterSpacing: 2
@@ -37,7 +37,7 @@ export class PressReleaseScene extends Phaser.Scene {
         }).setOrigin(0.5);
 
         this.add.text(width / 2, 266, `FY ${currentRun.currentFY}  •  CAMPAIGN SEED ${currentRun.campaignSeed}  •  DOCTRINE: ${currentRun.activeDoctrine?.name ?? 'INTERIM'}`, {
-            fontSize: '18px', color: '#8fd7e8', fontStyle: 'bold'
+            fontSize: '26px', color: '#8fd7e8', fontStyle: 'bold'
         }).setOrigin(0.5);
 
         this.add.text(width / 2, 390, release.headline, {
@@ -60,7 +60,7 @@ export class PressReleaseScene extends Phaser.Scene {
         const stamp = this.add.container(width - 245, height - 365).setAngle(-11);
         stamp.add(this.add.rectangle(0, 0, 290, 70, 0x3b0c0c, 0.25).setStrokeStyle(4, 0xff6b5e, 0.85));
         stamp.add(this.add.text(0, 0, 'APPROVED FOR SPIN', {
-            fontSize: '22px', color: '#ff7a6b', fontStyle: 'bold', letterSpacing: 2
+            fontSize: '29px', color: '#ff7a6b', fontStyle: 'bold', letterSpacing: 2
         }).setOrigin(0.5));
 
         // Continue Button

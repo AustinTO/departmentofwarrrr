@@ -9,7 +9,8 @@ import { gameSettings } from '../managers/GameSettings';
 import { currentRun } from '../state/RunState';
 import { getArcControlPoint, quadraticBezier } from '../game/Trajectory';
 import { CHARACTERS, characterLine } from '../game/Characters';
-import { scenarioForFiscalYear } from '../game/CombatScenarios';
+import { BattleSectorView } from '../game/BattleSectorView';
+import { SECTOR_HALF_HEIGHT, SHIELD_COST, sectorCenterY, scenarioForFiscalYear } from '../game/CombatScenarios';
 import type { CombatScenario } from '../game/CombatScenarios';
 import { PauseMenu } from '../ui/PauseMenu';
 import { SHEETS } from '../game/Sprites';
@@ -17,6 +18,16 @@ import { hostileThreatsNear, pickDistinctTargets, steerSeeker } from '../game/Se
 import type { SeekerShotData } from '../game/SeekingProjectiles';
 import { adjacentWeapon, weaponAmmoLabel, weaponRangeLabel } from '../game/WeaponWheel';
 import { isTargetInWeaponRange } from '../game/config';
+
+const CONTACT_TEXTURES: Record<ThreatType, string> = {
+    [ThreatType.LAWN_MOWER]: 'contact_heavy',
+    [ThreatType.SCOOTER]: 'contact_scout',
+    [ThreatType.DECOY]: 'contact_decoy',
+    [ThreatType.SWARM]: 'contact_scout',
+    [ThreatType.MYSTERY]: 'contact_anomaly',
+    [ThreatType.MISSILE]: 'contact_missile',
+    [ThreatType.FRIENDLY]: 'contact_courier'
+};
 
 interface WeaponCardVisual {
     button: Phaser.GameObjects.Rectangle;
@@ -33,7 +44,7 @@ export class CombatScene extends Phaser.Scene {
     private waveDirector: WaveDirector = new WaveDirector(1);
     
     private currentWeapon: WeaponType = WeaponType.INTERCEPTOR;
-    private lastFired: number = 0;
+    private readonly readyAt = new Map<WeaponType, number>();
     private spawnTimer?: Phaser.Time.TimerEvent;
     private waveTimer?: Phaser.Time.TimerEvent;
     private remainingTime: number = 60;
@@ -50,6 +61,12 @@ export class CombatScene extends Phaser.Scene {
     private chainBar!: Phaser.GameObjects.Rectangle;
     private reloadText!: Phaser.GameObjects.Text;
     private scenario!: CombatScenario;
+    private sectorView!: BattleSectorView;
+    private supplyButton!: Phaser.GameObjects.Text;
+    private sectorSeconds = 0;
+    private shieldCharge = 0;
+    private depotHealthBar!: Phaser.GameObjects.Rectangle;
+    private strikeTarget?: Phaser.GameObjects.Container;
     private strikeIntegrity = 100;
     private moneyPool: Phaser.GameObjects.Sprite[] = [];
     private popupPool: Phaser.GameObjects.Container[] = [];
@@ -93,8 +110,11 @@ export class CombatScene extends Phaser.Scene {
         this.isShaking = false;
         this.weaponButtons.clear();
         this.touchAim = undefined;
-        this.lastFired = -Infinity;
+        this.readyAt.clear();
+        this.strikeTarget = undefined;
         this.strikeIntegrity = 100;
+        this.sectorSeconds = 0;
+        this.shieldCharge = 0;
         this.combo = 0;
         this.comboExpiresAt = 0;
         this.interceptorShots.clear();
@@ -117,17 +137,24 @@ export class CombatScene extends Phaser.Scene {
 
         // Background
         this.add.image(width / 2, height / 2, this.scenario.backgroundKey ?? 'combat_bg').setDisplaySize(width, height);
-        this.add.rectangle(0, 0, width, height, 0x000000, 0.3).setOrigin(0); // Darken for readability
+        this.add.rectangle(0, 0, width, height, 0x060d1b, 0.12).setOrigin(0);
+
+        const rowCount = Math.ceil(currentRun.availableWeapons().length / 4);
+        const armoryHeight = rowCount * 130;
+        this.armoryBounds = new Phaser.Geom.Rectangle(28, height - 24 - armoryHeight, width - 56, armoryHeight);
+        const baseY = this.armoryBounds.top - 130;
+        this.sectorView = new BattleSectorView(this, this.scenario, width, height, baseY);
+        this.sectorView.draw(0, 0);
 
         audioManager.setScene(this);
         audioManager.playMusic('combat_music', true);
 
         // Player Base — painted scenario platform instead of graybox rectangles.
-        this.playerBase = this.add.image(width / 2, height - 150, this.scenario.baseKey)
+        this.playerBase = this.add.image(width / 2, baseY, this.scenario.baseKey)
             .setDisplaySize(460, 230)
             .setDepth(3);
-        this.add.text(width / 2, height - 268, this.scenario.baseName, {
-            fontSize: '19px', color: '#ffffff', fontStyle: 'bold', stroke: '#000000', strokeThickness: 5
+        this.add.text(width / 2, baseY - 112, this.scenario.baseName, {
+            fontSize: '26px', color: '#ffffff', fontStyle: 'bold', stroke: '#000000', strokeThickness: 5
         }).setOrigin(0.5).setDepth(4);
         this.physics.add.existing(this.playerBase, true);
         if (this.scenario.mode === 'strike') this.createStrikeTarget(width);
@@ -136,19 +163,21 @@ export class CombatScene extends Phaser.Scene {
         this.threats = this.physics.add.group();
 
         // Particles
-        if (!this.textures.exists('particle')) {
+        if (!this.textures.exists('battle-spark')) {
             const graphics = this.add.graphics();
-            graphics.fillStyle(0xffffff);
-            graphics.fillRect(0, 0, 4, 4);
-            graphics.generateTexture('particle', 4, 4);
+            graphics.fillStyle(0xff932a, 0.22).fillEllipse(12, 6, 24, 12);
+            graphics.fillStyle(0xffbd64, 0.65).fillEllipse(12, 6, 17, 6);
+            graphics.fillStyle(0xfff5d9).fillEllipse(12, 6, 9, 3);
+            graphics.generateTexture('battle-spark', 24, 12);
             graphics.destroy();
         }
         
-        this.particles = this.add.particles(0, 0, 'particle', {
+        this.particles = this.add.particles(0, 0, 'battle-spark', {
             speed: { min: 50, max: 200 },
             scale: { start: 1, end: 0 },
             alpha: { start: 1, end: 0 },
-            lifespan: 1000,
+            lifespan: { min: 240, max: 520 },
+            rotate: { min: 0, max: 360 },
             maxAliveParticles: 180,
             emitting: false
         });
@@ -168,8 +197,12 @@ export class CombatScene extends Phaser.Scene {
 
         // HUD
         this.setupHUD(width, height);
-        this.add.text(width / 2, 122, this.scenario.location, { fontSize: '20px', color: '#9dd9e8', fontStyle: 'bold', letterSpacing: 1 }).setOrigin(0.5).setDepth(4);
-        this.timeText = this.add.text(width / 2, 72, 'FY END: 60s', { fontSize: '42px', color: '#ffffff', fontStyle: 'bold', stroke: '#031019', strokeThickness: 5 }).setOrigin(0.5).setDepth(4);
+        this.add.text(width - 42, 57, this.scenario.location, {
+            fontFamily: 'system-ui, sans-serif', fontSize: '28px', color: '#bbd5e2', fontStyle: 'bold'
+        }).setOrigin(1, 0.5).setDepth(4);
+        this.timeText = this.add.text(42, 57, 'FY END: 60s', {
+            fontFamily: 'system-ui, sans-serif', fontSize: '40px', color: '#ffffff', fontStyle: 'bold'
+        }).setOrigin(0, 0.5).setDepth(4);
 
         const timeTrack = this.add.rectangle(40, 156, width - 80, 5, 0x5de6ff, 0.9)
             .setOrigin(0, 0.5).setDepth(4);
@@ -195,14 +228,15 @@ export class CombatScene extends Phaser.Scene {
         this.rangeGraphics = this.add.graphics().setDepth(2);
         this.reticleGraphics = this.add.graphics().setDepth(45);
         this.reticleWarning = this.add.text(0, 0, 'ALLY IN BLAST!', {
-            fontSize: '18px', color: '#44ff88', fontStyle: 'bold', stroke: '#001a0c', strokeThickness: 5
+            fontSize: '25px', color: '#44ff88', fontStyle: 'bold', stroke: '#001a0c', strokeThickness: 5
         }).setOrigin(0.5).setDepth(46).setVisible(false);
 
         // Director-based Spawner
         this.scheduleNextSpawn();
 
         // Controls
-        this.setupWeaponButtons(width, height);
+        this.setupWeaponButtons(width);
+        this.updateHUD();
         this.input.on('pointerdown', (pointer: Phaser.Input.Pointer, objects: Phaser.GameObjects.GameObject[]) => {
             audioManager.unlockSynth();
             if (objects.length || !this.canTarget(pointer)) return;
@@ -245,8 +279,8 @@ export class CombatScene extends Phaser.Scene {
             .setDepth(5)
             .setInteractive({ useHandCursor: true })
             .on('pointerdown', () => this.finishWave(true));
-        this.add.text(width - 155, 227, 'EARLY EXIT\n−20 GRADE • NO BONUS', {
-            fontSize: '19px', color: '#ffd166', fontStyle: 'bold', align: 'center', letterSpacing: 1
+        this.add.text(width - 155, 227, 'EARLY EXIT −20\nFORFEIT BONUS', {
+            fontSize: '26px', color: '#ffd166', fontStyle: 'bold', align: 'center', letterSpacing: 1
         }).setOrigin(0.5).setDepth(6);
 
         this.add.rectangle(96, 227, 140, 122, 0x182633, 0.96)
@@ -255,23 +289,43 @@ export class CombatScene extends Phaser.Scene {
             .setInteractive({ useHandCursor: true })
             .on('pointerdown', () => this.togglePause());
         this.add.text(96, 227, 'PAUSE', {
-            fontSize: '25px', color: '#ffffff', fontStyle: 'bold', letterSpacing: 1
+            fontSize: '36px', color: '#ffffff', fontStyle: 'bold', letterSpacing: 1
         }).setOrigin(0.5).setDepth(6);
 
         this.input.keyboard?.on('keydown-ESC', () => this.togglePause());
 
+        this.supplyButton = this.add.text(36, 299, 'TRADE SHIELD\n+2 SM-3', {
+            fontFamily: 'system-ui, sans-serif', fontSize: '28px', align: 'center', fontStyle: 'bold',
+            backgroundColor: '#124451', color: '#c8fff2', padding: { x: 12, y: 6 }
+        }).setDepth(5).setInteractive({ useHandCursor: true }).setVisible(false)
+            .on('pointerdown', () => this.tradeShield());
+        this.input.keyboard?.on('keydown-R', () => this.tradeShield());
         this.showDoctrineBanner();
+    }
+
+    private tradeShield() {
+        if (this.paused || this.isFinishingWave || this.shieldCharge < SHIELD_COST) return;
+        this.shieldCharge = 0;
+        const inventory = currentRun.theaters.active.inventory;
+        inventory[WeaponType.INTERCEPTOR] = (inventory[WeaponType.INTERCEPTOR] ?? 0) + 2;
+        this.showFloatingLabel(this.scale.width / 2, this.scale.height * .66, '+2 SM-3', '#b8fff0');
+        this.updateHUD();
     }
 
     private showDoctrineBanner() {
         const { width } = this.scale;
-        const banner = this.add.container(width / 2, 430).setDepth(80).setAlpha(0);
-        banner.add(this.add.rectangle(0, 0, width - 100, 110, 0x0a2a18, 0.94).setStrokeStyle(4, 0x44ff88));
-        banner.add(this.add.text(0, -22, 'GREEN CONTACTS ARE ALLIED', {
+        const banner = this.add.container(width / 2, 457).setDepth(80).setAlpha(0);
+        banner.add(this.add.rectangle(0, 0, width - 100, 156, 0x0a2a18, 0.94).setStrokeStyle(4, 0x44ff88));
+        banner.add(this.add.text(0, -47, 'GREEN CONTACTS ARE ALLIED', {
             fontSize: '34px', color: '#44ff88', fontStyle: 'bold'
         }).setOrigin(0.5));
-        banner.add(this.add.text(0, 22, 'LET THEM PASS — SHOOTING THEM STARTS A HEARING', {
-            fontSize: '22px', color: '#d6ffe8', fontStyle: 'bold'
+        banner.add(this.add.text(0, -8, 'LET THEM PASS — SHOOTING THEM STARTS A HEARING', {
+            fontSize: '28px', color: '#d6ffe8', fontStyle: 'bold'
+        }).setOrigin(0.5));
+        banner.add(this.add.text(0, 39, this.scenario.mode === 'strike'
+            ? 'ZONE KILLS DAMAGE THE DEPOT · TWO ARM A SHIELD'
+            : 'TWO KILLS INSIDE THE BAND BLOCK ONE BREACH', {
+            fontSize: '24px', color: '#fff1b7', fontStyle: 'bold'
         }).setOrigin(0.5));
         this.tweens.add({
             targets: banner, alpha: 1, duration: 220, yoyo: true, hold: 2800,
@@ -401,7 +455,7 @@ export class CombatScene extends Phaser.Scene {
             fontSize: '32px', color: '#ff8577', fontStyle: 'bold'
         }).setOrigin(0.5));
         alert.add(this.add.text(0, 20, 'HIGH-SPEED CONTACTS DETECTED — HOLD THE LINE', {
-            fontSize: '20px', color: '#ffe6a1', fontStyle: 'bold'
+            fontSize: '27px', color: '#ffe6a1', fontStyle: 'bold'
         }).setOrigin(0.5));
         this.tweens.add({
             targets: alert, alpha: 1, duration: 200, yoyo: true, hold: 2100,
@@ -450,19 +504,33 @@ export class CombatScene extends Phaser.Scene {
 
     private createStrikeTarget(width: number) {
         const target = this.add.container(width / 2, 470).setDepth(4).setSize(300, 160).setInteractive({ useHandCursor: true });
-        target.add(this.add.rectangle(0, 0, 300, 160, 0x8b3a32, 0.9).setStrokeStyle(4, 0xffd27a));
-        target.add(this.add.rectangle(0, -46, 150, 44, 0x49444a, 0.95));
-        target.add(this.add.text(0, 0, this.scenario.strikeTarget ?? 'OBJECTIVE', { fontSize: '24px', color: '#fff4cf', fontStyle: 'bold', align: 'center', wordWrap: { width: 260 } }).setOrigin(0.5));
-        target.on('pointerdown', () => {
-            audioManager.playSynth('strike_hit');
-            this.strikeIntegrity = Math.max(0, this.strikeIntegrity - 10);
-            this.hudTexts.combo.setText(`OBJECTIVE INTEGRITY: ${this.strikeIntegrity}%`);
-            this.cameras.main.flash(80, 255, 160, 80);
-            if (this.strikeIntegrity === 0) {
-                this.add.text(width / 2, 570, 'OBJECTIVE NEUTRALIZED\nPROCUREMENT JUSTIFICATION SECURED', { fontSize: '34px', color: '#ffdf6b', fontStyle: 'bold', align: 'center' }).setOrigin(0.5).setDepth(10);
-                target.destroy();
-            }
-        });
+        target.add(this.add.ellipse(0, 20, 286, 68, 0x24131c, .55));
+        target.add(this.add.image(0, -7, 'base_desert').setDisplaySize(270, 128));
+        target.add(this.add.rectangle(0, 68, 320, 40, 0x281820, .96));
+        target.add(this.add.text(0, 68, this.scenario.strikeTarget ?? 'OBJECTIVE', {
+            fontSize: '28px', color: '#ffe4b8', fontStyle: 'bold'
+        }).setOrigin(.5));
+        target.add(this.add.rectangle(0, 92, 320, 8, 0x472824));
+        this.depotHealthBar = this.add.rectangle(-160, 92, 320, 8, 0xffbd71).setOrigin(0, .5);
+        target.add(this.depotHealthBar);
+        this.strikeTarget = target;
+        target.on('pointerdown', () => this.damageDepot(10));
+    }
+
+    private damageDepot(amount: number) {
+        const target = this.strikeTarget;
+        if (!target || this.paused || this.isFinishingWave) return;
+        audioManager.playSynth('strike_hit');
+        this.strikeIntegrity = Math.max(0, this.strikeIntegrity - amount);
+        this.depotHealthBar.width = 3.2 * this.strikeIntegrity;
+        this.hudTexts.combo.setText(`OBJECTIVE INTEGRITY: ${this.strikeIntegrity}%`);
+        this.cameras.main.flash(80, 255, 160, 80);
+        if (this.strikeIntegrity === 0) {
+            this.shieldCharge = SHIELD_COST;
+            this.add.text(this.scale.width / 2, 570, 'OBJECTIVE NEUTRALIZED\nPROCUREMENT JUSTIFICATION SECURED', { fontSize: '34px', color: '#ffdf6b', fontStyle: 'bold', align: 'center' }).setOrigin(0.5).setDepth(10);
+            target.destroy();
+            this.strikeTarget = undefined;
+        }
     }
 
     private spawnThreat(type: ThreatType) {
@@ -484,38 +552,18 @@ export class CombatScene extends Phaser.Scene {
         
         const isMystery = config.type === ThreatType.MYSTERY;
         const isFriendly = !!config.friendly;
-        const container = this.add.container(posX, posY);
-        const visual = this.resolveThreatVisual(config);
-
-        const sprite = visual.sheet
-            ? this.add.sprite(0, 0, visual.sheet, 0)
-            : this.add.sprite(0, 0, visual.texture);
-        sprite.setDisplaySize(config.radius * (isFriendly ? 4.2 : 3.6), config.radius * (isFriendly ? 4.2 : 3.6));
-        if (visual.anim) sprite.play(visual.anim);
-        if (config.type === ThreatType.LAWN_MOWER && !visual.sheet) sprite.setTint(Phaser.Math.RND.pick([0xffffff, 0xc6d8bf, 0xe4cfaa]));
-        if ((config.type === ThreatType.SCOOTER || config.type === ThreatType.SWARM) && !visual.sheet) {
-            sprite.setTint(Phaser.Math.RND.pick([0xffffff, 0xffc49b, 0xa7dfff]));
-        }
-        if (config.type === ThreatType.MYSTERY && !visual.sheet) sprite.setTint(0xa98cff);
+        const container = this.add.container(posX, posY).setDepth(1);
+        const size = Math.max(116, config.radius * 5.8);
+        const sprite = this.add.image(0, 0, CONTACT_TEXTURES[config.type]).setDisplaySize(size, size);
         container.add(sprite);
 
         if (isFriendly) {
-            const ring = this.add.circle(0, 0, config.radius * 2.65, 0x44ff88, 0.18)
-                .setStrokeStyle(5, 0x44ff88, 1);
-            container.add(ring);
-            container.add(this.add.rectangle(0, -config.radius * 2.85, 146, 30, 0x002b17, 0.96).setStrokeStyle(2, 0x8affae));
-            container.add(this.add.text(0, -config.radius * 2.85, 'ALLY • DO NOT FIRE', {
-                fontSize: '14px', color: '#baffcc', fontStyle: 'bold', stroke: '#001a0c', strokeThickness: 3
-            }).setOrigin(0.5));
-            this.tweens.add({
-                targets: ring, scaleX: 1.25, scaleY: 1.25, alpha: 0.35,
-                duration: 700, yoyo: true, repeat: -1
-            });
+            container.add(this.add.text(0, -size * 0.48, 'ALLY', {
+                fontFamily: 'system-ui, sans-serif', fontSize: '27px', color: '#d7ffea',
+                fontStyle: 'bold', backgroundColor: '#07352b', padding: { x: 10, y: 3 }
+            }).setOrigin(0.5, 1));
         }
 
-        // The new heavy Shahed-style drone art is already nose-down. Legacy
-        // missile art still needs rotation to travel toward the player.
-        if (config.type === ThreatType.MISSILE) sprite.setRotation(Math.PI);
         if (config.type === ThreatType.DECOY) {
             this.tweens.add({
                 targets: sprite,
@@ -561,27 +609,6 @@ export class CombatScene extends Phaser.Scene {
         }
     }
 
-    private resolveThreatVisual(config: ThreatConfig): { sheet?: string; texture: string; anim?: string } {
-        if (config.friendly) {
-            return { sheet: SHEETS.friendlyCourier.key, texture: SHEETS.friendlyCourier.key, anim: 'anim_friendly' };
-        }
-        switch (config.type) {
-            case ThreatType.LAWN_MOWER:
-                return { sheet: SHEETS.threatHeavy.key, texture: SHEETS.threatHeavy.key, anim: 'anim_threat_heavy' };
-            case ThreatType.SCOOTER:
-            case ThreatType.SWARM:
-                return { sheet: SHEETS.threatScout.key, texture: SHEETS.threatScout.key, anim: 'anim_threat_scout' };
-            case ThreatType.DECOY:
-                return { texture: 'threat_balloon_cluster' };
-            case ThreatType.MYSTERY:
-                return { texture: 'threat_pack_mystery' };
-            case ThreatType.MISSILE:
-                return { texture: 'threat_pack_jet' };
-            default:
-                return { texture: 'threat_heavy' };
-        }
-    }
-
     private randomFloat() {
         return currentRun.nextRandom();
     }
@@ -596,6 +623,11 @@ export class CombatScene extends Phaser.Scene {
 
     private setupHUD(width: number, _height: number) {
         const panel = this.add.graphics().setDepth(2);
+        panel.fillStyle(0x05131e, 0.9);
+        panel.fillRoundedRect(22, 24, width - 44, 340, 20);
+        panel.fillStyle(this.scenario.baseColor, .95);
+        panel.fillRect(22, 43, 6, 92);
+        panel.fillRect(width - 28, 43, 6, 92);
         panel.fillStyle(0x06131f, 0.82);
         panel.fillRoundedRect(22, 24, width - 44, 146, 20);
         panel.lineStyle(2, 0x3b8095, 0.7);
@@ -603,31 +635,31 @@ export class CombatScene extends Phaser.Scene {
         panel.lineStyle(4, 0x20394b);
         panel.lineBetween(40, 156, width - 40, 156);
 
-        const style = { fontSize: '24px', color: '#e6f4fa', fontStyle: 'bold', stroke: '#031019', strokeThickness: 3 };
+        const style = { fontFamily: 'system-ui, sans-serif', fontSize: '34px', color: '#e6f4fa', fontStyle: 'bold', stroke: '#031019', strokeThickness: 3 };
         this.hudTexts = {
-            burn: this.add.text(42, 42, 'TAXPAYER BURN: $0', style),
-            mansions: this.add.text(42, 84, `MANSIONS: ${currentRun.mansionsBuilt}`, style),
-            readiness: this.add.text(width - 42, 42, `READINESS: ${currentRun.globalReadiness}%`, style).setOrigin(1, 0),
-            weapon: this.add.text(width / 2, 172, `WEAPON: ${this.currentWeapon}`, style).setOrigin(0.5, 0),
-            pressure: this.add.text(width - 42, 84, 'PRESSURE: 0', style).setOrigin(1, 0),
+            burn: this.add.text(42, 79, 'BURN: $0', style),
+            mansions: this.add.text(42, 116, `MANSIONS: ${currentRun.mansionsBuilt}`, style),
+            readiness: this.add.text(width - 42, 79, `READINESS: ${currentRun.globalReadiness}%`, style).setOrigin(1, 0),
+            weapon: this.add.text(width / 2, 172, `${WEAPON_CONFIGS[this.currentWeapon].shortLabel} · ${WEAPON_CONFIGS[this.currentWeapon].role}`, style).setOrigin(0.5, 0),
+            pressure: this.add.text(width - 42, 116, 'PRESSURE: 0', style).setOrigin(1, 0),
             ammo: this.add.text(width / 2, 216, 'AMMO: UNLIMITED', style).setOrigin(0.5, 0),
             combo: this.add.text(width / 2, 258, 'CHAIN READY', { ...style, color: '#ffd166' }).setOrigin(0.5, 0)
         };
         this.add.rectangle(width / 2, 290, 240, 6, 0x162936, 0.9).setDepth(3);
         this.chainBar = this.add.rectangle(width / 2 - 120, 290, 0, 6, 0xffd166)
             .setOrigin(0, 0.5).setDepth(4);
-        this.reloadText = this.add.text(width / 2, 306, 'SYSTEM READY', { fontSize: '19px', color: '#9dff8e', fontStyle: 'bold' }).setOrigin(0.5);
+        this.reloadText = this.add.text(width / 2, 306, 'SYSTEM READY', { fontSize: '26px', color: '#9dff8e', fontStyle: 'bold' }).setOrigin(0.5);
         this.add.rectangle(width / 2, 323, 240, 8, 0x162936, 0.9).setDepth(3);
         this.reloadBarFill = this.add.rectangle(width / 2 - 120, 323, 240, 8, 0x9dff8e, 0.95).setOrigin(0, 0.5).setDepth(4);
         this.restraintText = this.add.text(width / 2, 346, 'RESTRAINT: 0 ALLIES SPARED', {
-            fontSize: '18px', color: '#76f2a7', fontStyle: 'bold'
+            fontSize: '26px', color: '#9effc2', fontStyle: 'bold'
         }).setOrigin(0.5);
         Object.values(this.hudTexts).forEach((text) => text.setDepth(3));
         this.reloadText.setDepth(3);
         this.restraintText.setDepth(3);
     }
 
-    private setupWeaponButtons(width: number, height: number) {
+    private setupWeaponButtons(width: number) {
         const weapons = currentRun.availableWeapons();
         if (!weapons.includes(this.currentWeapon) && weapons[0]) {
             this.currentWeapon = weapons[0];
@@ -636,8 +668,7 @@ export class CombatScene extends Phaser.Scene {
         const rows = Math.ceil(weapons.length / columns);
         const cardWidth = (width - 76) / columns;
         const rowHeight = 130;
-        const top = height - 24 - rows * rowHeight;
-        this.armoryBounds = new Phaser.Geom.Rectangle(28, top, width - 56, rows * rowHeight);
+        const top = this.armoryBounds.top;
         this.add.rectangle(width / 2, this.armoryBounds.centerY, width - 46, rows * rowHeight + 8, 0x07131e, 0.98)
             .setStrokeStyle(2, 0x426c81).setDepth(8);
 
@@ -651,16 +682,16 @@ export class CombatScene extends Phaser.Scene {
             this.add.image(x, y - 22, SHEETS.weaponIcons.key, config.iconFrame)
                 .setDisplaySize(45, 45).setDepth(11);
             const label = this.add.text(x, y + 14, config.shortLabel, {
-                fontSize: '25px', color: '#ffffff', fontStyle: 'bold'
+                fontFamily: 'system-ui, sans-serif', fontSize: '36px', color: '#ffffff', fontStyle: 'bold'
             }).setOrigin(0.5).setDepth(11);
             const ammo = this.add.text(x, y + 42, this.weaponCardAmmoLabel(type), {
-                fontSize: '19px', color: '#b9d5e6'
+                fontFamily: 'system-ui, sans-serif', fontSize: '29px', color: '#d6edf5'
             }).setOrigin(0.5).setDepth(11);
             this.weaponButtons.set(type, { button, label, ammo });
         });
         const controls = matchMedia('(pointer: coarse)').matches ? 'DRAG TO AIM  /  RELEASE TO FIRE' : 'CLICK TO FIRE  /  Q · E TO SWITCH';
-        this.add.text(width / 2, top - 23, controls, {
-            fontSize: '21px', color: '#d6edf5', fontStyle: 'bold', stroke: '#06131e', strokeThickness: 7
+        this.add.text(width / 2, top - 25, controls, {
+            fontSize: '30px', color: '#d6edf5', fontStyle: 'bold', stroke: '#06131e', strokeThickness: 7
         }).setOrigin(0.5).setDepth(9);
         this.updateWeaponSelectionFeedback();
     }
@@ -670,21 +701,16 @@ export class CombatScene extends Phaser.Scene {
         this.clearTouchAim();
         this.currentWeapon = type;
         audioManager.playSynth('ui_click', 1.1);
-        this.hudTexts.weapon.setText(`WEAPON: ${this.currentWeapon}`);
+        this.hudTexts.weapon.setText(`${WEAPON_CONFIGS[this.currentWeapon].shortLabel} · ${WEAPON_CONFIGS[this.currentWeapon].role}`);
         this.updateWeaponSelectionFeedback();
         this.updateHUD();
         this.redrawRangeRing();
     }
 
-    private weaponCostLabel(type: WeaponType) {
-        const cost = WEAPON_CONFIGS[type].cost;
-        return cost >= 1_000_000 ? `$${(cost / 1_000_000).toFixed(1)}M` : `$${(cost / 1_000).toFixed(1)}K`;
-    }
-
     private weaponCardAmmoLabel(type: WeaponType) {
         const doctrineUnlimited = currentRun.activeDoctrine?.effect.ammoCapacity !== undefined;
         const ammo = weaponAmmoLabel(type, currentRun.theaters.active.inventory[type] ?? 0, doctrineUnlimited);
-        return `${this.weaponCostLabel(type)} • ${ammo}`;
+        return ammo.startsWith('UNLIMITED') ? `${WEAPON_CONFIGS[type].role} · ∞` : `${WEAPON_CONFIGS[type].role} · ${ammo}`;
     }
 
     private cycleWeapon(direction: 1 | -1) {
@@ -699,28 +725,6 @@ export class CombatScene extends Phaser.Scene {
             visual.button.setFillStyle(selected ? 0x126a87 : 0x333333, selected ? 1 : 0.96);
             visual.button.setStrokeStyle(selected ? 5 : 3, selected ? WEAPON_CONFIGS[type].color : 0x5c6770);
             visual.label.setColor(selected ? '#7df4ff' : '#ffffff');
-        });
-        this.showCombatCallout(WEAPON_CONFIGS[this.currentWeapon]);
-    }
-
-    private showCombatCallout(config: { name: string }) {
-        const { width, height } = this.scale;
-        const card = this.add.container(0, height - 435).setDepth(50);
-        const panel = this.add.rectangle(width / 2, 0, width - 90, 128, 0x06111d, 0.94).setStrokeStyle(3, 0xf3ca67);
-        const portrait = this.add.image(104, 58, CHARACTERS.peter.portraitKey).setDisplaySize(106, 158).setOrigin(0.5, 1);
-        const doctrineUnlimited = currentRun.activeDoctrine?.effect.ammoCapacity !== undefined;
-        const ammo = weaponAmmoLabel(this.currentWeapon, currentRun.theaters.active.inventory[this.currentWeapon] ?? 0, doctrineUnlimited);
-        const detail = this.add.text(178, -43, `${config.name} • ${this.weaponCostLabel(this.currentWeapon)} / SHOT • RANGE: ${weaponRangeLabel(this.currentWeapon)} • AMMO: ${ammo}`, {
-            fontSize: '19px', color: '#dff7ff', fontStyle: 'bold'
-        });
-        const line = this.add.text(178, -5, `PETER KEGSBREATH: “${characterLine('peter', 'combat')}”`, {
-            fontSize: '17px', color: '#f3ca67', wordWrap: { width: width - 275 }
-        });
-        card.add([panel, portrait, detail, line]);
-        card.setAlpha(0);
-        this.tweens.add({
-            targets: card, alpha: 1, y: height - 455, duration: 160, yoyo: true, hold: 1700,
-            onComplete: () => card.destroy()
         });
     }
 
@@ -749,7 +753,7 @@ export class CombatScene extends Phaser.Scene {
             return;
         }
 
-        if (now - this.lastFired < config.reloadTime) return;
+        if (now < (this.readyAt.get(this.currentWeapon) ?? 0)) return;
 
         // Check ammo for limited munitions
         if (WEAPON_CONFIGS[this.currentWeapon].limitedAmmo) {
@@ -764,7 +768,7 @@ export class CombatScene extends Phaser.Scene {
             }
         }
 
-        this.lastFired = now;
+        this.readyAt.set(this.currentWeapon, now + config.reloadTime);
         this.combatSystem.recordWeaponFire(this.currentWeapon);
 
         if (this.currentWeapon === WeaponType.INTERCEPTOR || this.currentWeapon === WeaponType.INTERCEPTOR_BLOCK_II) {
@@ -819,33 +823,22 @@ export class CombatScene extends Phaser.Scene {
     }
 
 
-    private fireGun(targetX: number, targetY: number, config: any) {
+    private fireGun(targetX: number, targetY: number, config: { range: number; radius: number; color: number }) {
         audioManager.playSynth('vulcan', 0.92 + Math.random() * 0.16);
-        this.flashMuzzle(0xffe4a0, 0.5);
-        const startX = this.playerBase.x;
-        const startY = this.playerBase.y;
-
-        const container = this.add.container(startX, startY);
-        const graphics = this.add.graphics();
-        
-        // Stylized bullet (tracer)
-        graphics.lineStyle(4, config.color, 0.8);
-        graphics.lineBetween(0, 0, 0, 20);
-        container.add(graphics);
-
-        this.physics.add.existing(container);
-        this.physics.moveTo(container, targetX, targetY, 1500);
-        
-        // Rotate to face target
-        const angle = Phaser.Math.Angle.Between(startX, startY, targetX, targetY);
-        container.setRotation(angle + Math.PI / 2);
-
-        this.time.delayedCall(400, () => container.destroy());
-
-        this.physics.add.overlap(container, this.threats, (b: any, t: any) => {
-            b.destroy();
-            this.destroyThreat(t, WeaponType.GUN);
-        });
+        this.flashMuzzle(config.color, 0.5);
+        const { x, y } = this.playerBase;
+        const angle = Phaser.Math.Angle.Between(x, y, targetX, targetY);
+        const endX = x + Math.cos(angle) * config.range;
+        const endY = y + Math.sin(angle) * config.range;
+        const target = this.threats.getChildren()
+            .filter((threat): threat is Phaser.GameObjects.Container => threat.active)
+            .filter((threat) => this.distanceToSegment(threat.x, threat.y, x, y, endX, endY) <= config.radius)
+            .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+        const tracer = this.add.graphics().setDepth(16);
+        tracer.lineStyle(8, config.color, 0.85);
+        tracer.lineBetween(x, y, target?.x ?? endX, target?.y ?? endY);
+        this.tweens.add({ targets: tracer, alpha: 0, duration: 110, onComplete: () => tracer.destroy() });
+        if (target) this.destroyThreat(target, WeaponType.GUN);
     }
 
     private fireJammer(targetX: number, targetY: number, config: any) {
@@ -856,41 +849,34 @@ export class CombatScene extends Phaser.Scene {
         const radiusMult = currentRun.activeDoctrine?.effect.explosionRadius ?? 1;
         const jamRadius = config.radius * radiusMult;
         
-        // Stylized jamming wave
-        graphics.lineStyle(2, config.color, 0.8);
-        graphics.strokeCircle(0, 0, 10);
-        container.add(graphics);
+        graphics.fillStyle(config.color, 0.10);
+        graphics.fillCircle(0, 0, jamRadius);
+        graphics.lineStyle(4, config.color, 0.85);
+        graphics.strokeCircle(0, 0, jamRadius);
+        graphics.lineStyle(2, config.color, 0.4);
+        graphics.strokeCircle(0, 0, jamRadius - 12);
+        container.setDepth(14);
 
-        this.tweens.add({
-            targets: graphics,
-            scaleX: jamRadius / 10,
-            scaleY: jamRadius / 10,
-            alpha: 0,
-            duration: 1000,
-            onComplete: () => container.destroy()
-        });
-
-        // Add some "interference" particles
-        this.particles.emitParticleAt(targetX, targetY, 20);
-
-        this.threats.getChildren().forEach((threat: any) => {
-            const dist = Phaser.Math.Distance.Between(targetX, targetY, threat.x, threat.y);
-            if (dist < jamRadius) {
+        const sweep = () => {
+            for (const threat of hostileThreatsNear(this.threats, targetX, targetY)) {
+                if (Math.hypot(threat.x - targetX, threat.y - targetY) > jamRadius) break;
+                if (threat.getData('jammed')) continue;
                 const body = threat.body as Phaser.Physics.Arcade.Body;
                 body.setVelocityY(body.velocity.y * 0.18);
-                threat.setTint(0x00ffff);
-                threat.setAlpha(0.38);
+                threat.setAlpha(0.55);
                 threat.setData('jammed', true);
-                const label = this.add.text(threat.x, threat.y - 34, 'LINK LOST', { fontSize: '18px', color: '#74ffff', fontStyle: 'bold' }).setOrigin(0.5).setDepth(5);
-                this.tweens.add({ targets: label, y: label.y - 35, alpha: 0, duration: 800, onComplete: () => label.destroy() });
-                this.time.delayedCall(850, () => {
-                    if (threat.active && threat.getData('jammed')) this.destroyThreat(threat, WeaponType.JAMMER);
+                this.time.delayedCall(280, () => {
+                    if (threat.active) this.destroyThreat(threat, WeaponType.JAMMER);
                 });
             }
-        });
+        };
+        sweep();
+        this.time.addEvent({ delay: 150, repeat: 7, callback: sweep });
+        this.tweens.add({ targets: container, alpha: 0, delay: 950, duration: 350,
+            onComplete: () => container.destroy() });
     }
 
-    /** Cluster MIRV: flies toward aim, then splits into heat-seeking submunitions. */
+    /** Cluster MIRV: flies toward aim, then splits into a fixed spread. */
     private fireHydra(targetX: number, targetY: number, config: { radius: number; color: number; name: string }) {
         audioManager.play('interceptor_fire');
         const startX = this.playerBase.x;
@@ -908,7 +894,7 @@ export class CombatScene extends Phaser.Scene {
             aimX: targetX,
             aimY: targetY,
             isCluster: true,
-            splitAt: 0.42,
+            splitAt: 0.58,
             splitDone: false
         };
         container.setData('seek', data);
@@ -918,16 +904,13 @@ export class CombatScene extends Phaser.Scene {
     }
 
     private splitHydra(parent: Phaser.GameObjects.Container, data: SeekerShotData) {
-        const targets = pickDistinctTargets(this.threats, parent.x, parent.y, 3);
         const radiusMult = currentRun.activeDoctrine?.effect.explosionRadius ?? 1;
-        const count = Math.max(3, targets.length || 3);
-        for (let i = 0; i < count; i++) {
+        for (let i = -1; i <= 1; i++) {
             const sub = this.add.container(parent.x, parent.y);
             const sprite = this.add.image(0, 0, 'proj_hydra_sub').setDisplaySize(36, 48);
             sub.add(sprite);
-            const target = targets[i];
-            const aimX = target?.x ?? (data.aimX ?? parent.x) + (i - 1) * 90;
-            const aimY = target?.y ?? (data.aimY ?? parent.y - 200);
+            const aimX = Phaser.Math.Clamp((data.aimX ?? parent.x) + i * 185, 40, this.scale.width - 40);
+            const aimY = data.aimY ?? parent.y - 200;
             const subData: SeekerShotData = {
                 mode: 'seek',
                 weapon: WeaponType.HYDRA,
@@ -935,7 +918,6 @@ export class CombatScene extends Phaser.Scene {
                 radius: data.radius * 0.7 * radiusMult,
                 life: 2800,
                 turnRate: 5.5,
-                target,
                 aimX,
                 aimY
             };
@@ -951,14 +933,14 @@ export class CombatScene extends Phaser.Scene {
     }
 
     /** Piercing rail slug — hits every threat along the aim line. */
-    private fireRailgun(targetX: number, targetY: number, config: { radius: number; color: number }) {
+    private fireRailgun(targetX: number, targetY: number, config: { radius: number; color: number; range: number }) {
         audioManager.playSynth('railgun');
         this.flashMuzzle(0x9fe8ff, 1.15);
         const startX = this.playerBase.x;
         const startY = this.playerBase.y;
         const angle = Phaser.Math.Angle.Between(startX, startY, targetX, targetY);
-        const endX = startX + Math.cos(angle) * 2400;
-        const endY = startY + Math.sin(angle) * 2400;
+        const endX = startX + Math.cos(angle) * config.range;
+        const endY = startY + Math.sin(angle) * config.range;
 
         const beam = this.add.graphics().setDepth(35);
         beam.lineStyle(10, 0x9fe8ff, 0.95);
@@ -976,13 +958,12 @@ export class CombatScene extends Phaser.Scene {
             onComplete: () => slug.destroy()
         });
 
-        const hitWidth = Math.max(36, config.radius);
-        this.threats.getChildren().forEach((threat: any) => {
+        const hitWidth = config.radius;
+        this.threats.getChildren().slice().forEach((threat: any) => {
             if (!threat.active) return;
             const dist = this.distanceToSegment(threat.x, threat.y, startX, startY, endX, endY);
             if (dist <= hitWidth) this.destroyThreat(threat, WeaponType.RAILGUN);
         });
-        this.cameras.main.flash(60, 180, 230, 255);
         this.showFloatingLabel(targetX, targetY - 40, 'RAIL THROUGH', '#9fe8ff');
     }
 
@@ -1042,7 +1023,7 @@ export class CombatScene extends Phaser.Scene {
             }
 
             if (data.isCluster && !data.splitDone) {
-                // Fly toward aim; split mid-course into heat-seekers.
+                // Fly toward aim; split mid-course into a spread.
                 const aimX = data.aimX ?? shot.x;
                 const aimY = data.aimY ?? shot.y;
                 const startDist = Phaser.Math.Distance.Between(this.playerBase.x, this.playerBase.y, aimX, aimY);
@@ -1058,7 +1039,7 @@ export class CombatScene extends Phaser.Scene {
             }
 
             // Retarget if current target died.
-            if (!data.target?.active) {
+            if (data.weapon === WeaponType.SEEKER && !data.target?.active) {
                 const next = hostileThreatsNear(this.threats, shot.x, shot.y)[0];
                 data.target = next;
                 if (next) {
@@ -1080,19 +1061,22 @@ export class CombatScene extends Phaser.Scene {
         interceptor.destroy();
 
         const isBlockII = weaponName === WeaponType.INTERCEPTOR_BLOCK_II || weaponName.includes('SM-6') || weaponName.includes('BLOCK II');
-        const color = isBlockII ? 0xff4400 : 0xffa500;
+        const weaponType = weaponOverride ?? (isBlockII ? WeaponType.INTERCEPTOR_BLOCK_II : WeaponType.INTERCEPTOR);
+        const color = WEAPON_CONFIGS[weaponType].color;
+        const impactSize = Math.max(110, radius * 1.45);
 
         // Painted explosion spritesheet instead of a flat circle flash.
         const boom = this.add.sprite(x, y, SHEETS.explosion.key, 0)
-            .setDisplaySize(Math.max(180, radius * 1.7), Math.max(180, radius * 1.7))
+            .setDisplaySize(impactSize, impactSize)
             .setDepth(40)
-            .setTint(isBlockII ? 0xff8855 : 0xffffff);
+            .setTint(color)
+            .setAlpha(0.8);
         boom.play('anim_explosion');
         boom.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => boom.destroy());
 
         // Crisp expanding shockwave ring
         const shockwave = this.add.circle(x, y, Math.max(14, radius * 0.14), 0x000000, 0)
-            .setStrokeStyle(isBlockII ? 7 : 4, isBlockII ? 0xffb36b : 0xffe48f, 0.9)
+            .setStrokeStyle(isBlockII ? 7 : 4, color, 0.9)
             .setDepth(41);
         this.tweens.add({
             targets: shockwave,
@@ -1103,7 +1087,7 @@ export class CombatScene extends Phaser.Scene {
             onComplete: () => shockwave.destroy()
         });
 
-        const flash = this.add.circle(x, y, radius * 0.15, 0xffffff, 0.85).setDepth(39);
+        const flash = this.add.circle(x, y, radius * 0.12, color, 0.65).setDepth(39);
         this.tweens.add({
             targets: flash,
             alpha: 0,
@@ -1113,10 +1097,10 @@ export class CombatScene extends Phaser.Scene {
         });
 
         // Keep a soft color wash under the sheet for readability on busy backgrounds.
-        const explosion = this.add.circle(x, y, 10, color, 0.35).setDepth(38);
+        const explosion = this.add.circle(x, y, 10, color, 0.18).setDepth(38);
         
         // Hit Stop effect
-        const stopDuration = isBlockII ? 100 : 50;
+        const stopDuration = isBlockII ? 75 : 35;
         this.physics.world.pause();
         this.hitStopUntil = Math.max(this.hitStopUntil, this.time.now + stopDuration);
         if (!this.hitStopTimer) {
@@ -1129,7 +1113,7 @@ export class CombatScene extends Phaser.Scene {
                 });
             });
         }
-        this.pendingShake = Math.min(0.035, this.pendingShake + (isBlockII ? 0.02 : 0.01));
+        this.pendingShake = Math.min(0.012, this.pendingShake + (isBlockII ? 0.009 : 0.004));
         this.pendingShakeDuration = Math.max(this.pendingShakeDuration, isBlockII ? 400 : 200);
         if (!this.shakeFlushScheduled) {
             this.shakeFlushScheduled = true;
@@ -1142,7 +1126,7 @@ export class CombatScene extends Phaser.Scene {
                 this.shakeFlushScheduled = false;
             });
         }
-        this.particles.emitParticleAt(x, y, Math.min(isBlockII ? 100 : 40, 120));
+        this.particles.emitParticleAt(x, y, isBlockII ? 52 : 20);
 
         this.tweens.add({
             targets: explosion,
@@ -1152,12 +1136,7 @@ export class CombatScene extends Phaser.Scene {
             onComplete: () => explosion.destroy()
         });
 
-        const weaponType = weaponOverride
-            ?? (isBlockII ? WeaponType.INTERCEPTOR_BLOCK_II
-                : weaponName.includes('HYDRA') ? WeaponType.HYDRA
-                    : weaponName.includes('SEEKER') ? WeaponType.SEEKER
-                        : WeaponType.INTERCEPTOR);
-        this.threats.getChildren().forEach((threat: any) => {
+        this.threats.getChildren().slice().forEach((threat: any) => {
             const dist = Phaser.Math.Distance.Between(x, y, threat.x, threat.y);
             if (dist < radius) {
                 this.destroyThreat(threat, weaponType);
@@ -1183,6 +1162,16 @@ export class CombatScene extends Phaser.Scene {
             return;
         }
 
+        const sectorY = sectorCenterY(this.scenario, threat.x / this.scale.width, this.scale.height, this.sectorSeconds);
+        if (Math.abs(threat.y - sectorY) <= SECTOR_HALF_HEIGHT) {
+            const previous = this.shieldCharge;
+            this.shieldCharge = Math.min(SHIELD_COST, previous + 1);
+            if (this.strikeTarget) this.damageDepot(25);
+            if (previous < SHIELD_COST) {
+                this.showFloatingLabel(this.scale.width / 2, sectorY + 125,
+                    this.shieldCharge === SHIELD_COST ? 'SHIELD ARMED' : 'SHIELD +1', '#c4ffed');
+            }
+        }
         const ratio = this.combatSystem.recordThreatDestroyed(threatConfig.type, weapon);
         currentRun.combatMetrics.threatsDefeated++;
 
@@ -1244,7 +1233,7 @@ export class CombatScene extends Phaser.Scene {
         const theater = currentRun.theaters.active;
         theater.inventory[WeaponType.INTERCEPTOR] = (theater.inventory[WeaponType.INTERCEPTOR] || 0) + 1;
         audioManager.playSynth('combo_up', Math.min(1.6, 1 + this.combo * 0.04));
-        this.showFloatingLabel(this.scale.width / 2, 480, `CHAIN x${this.combo}\n+1 SM-3 RELOAD`, '#ffd166');
+        this.showFloatingLabel(this.scale.width / 2, 480, `CHAIN ×${this.combo}\n+1 SM-3 ROUND`, '#ffd166');
     }
 
     private showFloatingLabel(x: number, y: number, text: string, color: string) {
@@ -1264,10 +1253,10 @@ export class CombatScene extends Phaser.Scene {
         const panel = this.add.rectangle(width / 2, 0, width - 90, 128, 0x2a0d0d, 0.94).setStrokeStyle(3, 0xff765e);
         const portrait = this.add.image(104, 58, CHARACTERS.audit.portraitKey).setDisplaySize(106, 158).setOrigin(0.5, 1);
         const detail = this.add.text(178, -43, 'AVERY AUDIT — FRIENDLY FIRE INCIDENT', {
-            fontSize: '19px', color: '#ff9b9b', fontStyle: 'bold'
+            fontSize: '26px', color: '#ff9b9b', fontStyle: 'bold'
         });
         const line = this.add.text(178, -5, `“${characterLine('audit', 'combat')}”`, {
-            fontSize: '17px', color: '#ffd0d0', wordWrap: { width: width - 275 }
+            fontSize: '24px', color: '#ffd0d0', wordWrap: { width: width - 275 }
         });
         card.add([panel, portrait, detail, line]);
         card.setAlpha(0);
@@ -1381,7 +1370,7 @@ export class CombatScene extends Phaser.Scene {
     private updateHUD() {
         const stats = this.combatSystem.getStats();
         this.weaponButtons.forEach(({ ammo }, type) => ammo.setText(this.weaponCardAmmoLabel(type)));
-        this.hudTexts.burn.setText(`TAXPAYER BURN: ${this.formatCurrency(stats.taxpayerBurn)}`);
+        this.hudTexts.burn.setText(`BURN: ${this.formatCurrency(stats.taxpayerBurn)}`);
         this.hudTexts.mansions.setText(`MANSIONS: ${currentRun.mansionsBuilt}`);
         this.hudTexts.readiness.setText(`READINESS: ${currentRun.globalReadiness}%`);
         
@@ -1396,7 +1385,7 @@ export class CombatScene extends Phaser.Scene {
         
         // Pressure warning effect
         if (pressure > 100) {
-            this.hudTexts.pressure.setColor('#ff0000');
+            this.hudTexts.pressure.setColor('#ff9c82');
             if (!this.isShaking && gameSettings.screenShake) {
                 this.isShaking = true;
                 this.cameras.main.shake(2000, 0.005, false, (_camera: any, progress: number) => {
@@ -1462,7 +1451,7 @@ export class CombatScene extends Phaser.Scene {
         this.rangeGraphics.clear();
         if (!gameSettings.rangeOverlay) return;
         const config = WEAPON_CONFIGS[this.currentWeapon];
-        if (config.range >= 1500) return;
+        if (config.range >= 1800) return;
         const cx = this.playerBase.x;
         const cy = this.playerBase.y;
         this.rangeGraphics.lineStyle(3, config.color, 0.34);
@@ -1482,15 +1471,27 @@ export class CombatScene extends Phaser.Scene {
         const config = WEAPON_CONFIGS[this.currentWeapon];
         const inRange = isTargetInWeaponRange(this.currentWeapon, this.playerBase.x, this.playerBase.y, x, y);
         const radiusMult = currentRun.activeDoctrine?.effect.explosionRadius ?? 1;
-        const blastRadius = config.behavior === 'gun' ? 28 : config.behavior === 'railgun' ? 38 : config.radius * radiusMult;
+        const lineShot = config.behavior === 'gun' || config.behavior === 'railgun';
+        const hydra = config.behavior === 'hydra_split';
+        const blastRadius = lineShot ? config.radius : config.radius * radiusMult * (hydra ? 0.7 : 1);
+        const impactXs = hydra
+            ? [-185, 0, 185].map((offset) => Phaser.Math.Clamp(x + offset, 40, this.scale.width - 40))
+            : [x];
+        const { x: startX, y: startY } = this.playerBase;
+        const angle = Phaser.Math.Angle.Between(startX, startY, x, y);
+        const endX = startX + Math.cos(angle) * config.range;
+        const endY = startY + Math.sin(angle) * config.range;
 
         let allyInBlast = false;
-        if (config.behavior !== 'gun') {
+        if (config.behavior !== 'jammer') {
             for (const obj of this.threats.getChildren()) {
                 const t = obj as Phaser.GameObjects.Container;
                 if (!t.active) continue;
                 const tc = t.getData('config') as ThreatConfig | undefined;
-                if (tc?.friendly && Phaser.Math.Distance.Between(x, y, t.x, t.y) < blastRadius + tc.radius) {
+                const distance = lineShot
+                    ? this.distanceToSegment(t.x, t.y, startX, startY, endX, endY)
+                    : Math.min(...impactXs.map((impactX) => Math.hypot(impactX - t.x, y - t.y)));
+                if (tc?.friendly && distance < blastRadius + tc.radius) {
                     allyInBlast = true;
                     break;
                 }
@@ -1499,22 +1500,16 @@ export class CombatScene extends Phaser.Scene {
 
         const ringColor = !inRange ? 0xff5a4f : allyInBlast ? 0x44ff88 : config.color;
         this.reticleGraphics.lineStyle(2.5, ringColor, inRange ? 0.55 : 0.7);
-        this.reticleGraphics.strokeCircle(x, y, blastRadius);
+        for (const impactX of impactXs) this.reticleGraphics.strokeCircle(impactX, y, blastRadius);
         this.reticleGraphics.lineStyle(2, ringColor, 0.9);
         this.reticleGraphics.lineBetween(x - 14, y, x - 5, y);
         this.reticleGraphics.lineBetween(x + 5, y, x + 14, y);
         this.reticleGraphics.lineBetween(x, y - 14, x, y - 5);
         this.reticleGraphics.lineBetween(x, y + 5, x, y + 14);
 
-        if (config.behavior === 'railgun' && inRange) {
-            const angle = Phaser.Math.Angle.Between(this.playerBase.x, this.playerBase.y, x, y);
-            this.reticleGraphics.lineStyle(2, 0x9fe8ff, 0.35);
-            this.reticleGraphics.lineBetween(
-                this.playerBase.x,
-                this.playerBase.y,
-                this.playerBase.x + Math.cos(angle) * 2000,
-                this.playerBase.y + Math.sin(angle) * 2000
-            );
+        if (lineShot && inRange) {
+            this.reticleGraphics.lineStyle(3, ringColor, 0.58);
+            this.reticleGraphics.lineBetween(startX, startY, endX, endY);
         }
 
         if (allyInBlast && inRange) {
@@ -1532,9 +1527,8 @@ export class CombatScene extends Phaser.Scene {
             ? 240 * Phaser.Math.Clamp((this.comboExpiresAt - this.time.now) / 2200, 0, 1)
             : 0;
         const config = WEAPON_CONFIGS[this.currentWeapon];
-        const elapsedSinceFire = this.time.now - this.lastFired;
-        const reloadRemaining = Math.max(0, config.reloadTime - elapsedSinceFire);
-        const reloadRatio = config.reloadTime > 0 ? Math.min(1, elapsedSinceFire / config.reloadTime) : 1;
+        const reloadRemaining = Math.max(0, (this.readyAt.get(this.currentWeapon) ?? 0) - this.time.now);
+        const reloadRatio = 1 - reloadRemaining / config.reloadTime;
         this.reloadText.setText(reloadRemaining > 0 ? `RELOADING ${Math.ceil(reloadRemaining / 100) / 10}s` : 'SYSTEM READY')
             .setColor(reloadRemaining > 0 ? '#ffd47c' : '#9dff8e');
         if (this.reloadBarFill) {
@@ -1543,8 +1537,11 @@ export class CombatScene extends Phaser.Scene {
         }
         this.redrawRangeRing();
         this.updateReticle();
-        if (this.currentWeapon === WeaponType.GUN) this.autoFireVulcan();
+        if (this.currentWeapon === WeaponType.GUN && !this.touchAim) this.autoFireVulcan();
         const delta = this.game.loop.delta;
+        this.supplyButton.setVisible(this.shieldCharge === SHIELD_COST);
+        this.sectorSeconds += delta / 1000;
+        this.sectorView.draw(this.sectorSeconds, this.shieldCharge);
         this.trailAccum += delta;
         const emitTrail = this.trailAccum >= 45;
         if (emitTrail) this.trailAccum = 0;
@@ -1582,13 +1579,19 @@ export class CombatScene extends Phaser.Scene {
             });
         }
 
-        this.threats.getChildren().forEach((threat: any) => {
+        this.threats.getChildren().slice().forEach((threat: any) => {
             const motion = threat.getData('motion') as { originX: number; phase: number; amplitude: number; frequency: number } | undefined;
             if (motion) threat.x = motion.originX + Math.sin(this.time.now * motion.frequency + motion.phase) * motion.amplitude;
             if (threat.y > this.scale.height) {
                 const config = threat.getData('config') as ThreatConfig;
                 if (config.friendly) {
                     this.spareFriendly(threat);
+                    return;
+                }
+                if (this.shieldCharge === SHIELD_COST) {
+                    this.shieldCharge = 0;
+                    threat.destroy();
+                    this.showFloatingLabel(this.playerBase.x, this.playerBase.y - 280, 'BREACH ABSORBED', '#c4ffed');
                     return;
                 }
                 audioManager.play('base_hit');
@@ -1604,28 +1607,13 @@ export class CombatScene extends Phaser.Scene {
     }
 
     private autoFireVulcan() {
-        if (this.paused || this.isFinishingWave) return;
-        if (this.combo > 0 && this.time.now > this.comboExpiresAt) {
-            this.combo = 0;
-            this.updateHUD();
-        }
-        this.chainBar.width = this.combo > 0
-            ? 240 * Phaser.Math.Clamp((this.comboExpiresAt - this.time.now) / 2200, 0, 1)
-            : 0;
         const config = WEAPON_CONFIGS[WeaponType.GUN];
-        if (this.time.now - this.lastFired < config.reloadTime) return;
-        const candidates = this.threats.getChildren()
-            .filter((threat: Phaser.GameObjects.GameObject) => threat.active)
-            .map((threat: Phaser.GameObjects.GameObject) => threat as Phaser.GameObjects.Container)
-            .filter((threat) => {
-                const config = threat.getData('config') as ThreatConfig | undefined;
-                return !config?.friendly;
-            })
-            .filter((threat) => Phaser.Math.Distance.Between(this.playerBase.x, this.playerBase.y, threat.x, threat.y) <= config.range);
-        const target = candidates.sort((a, b) => a.y - b.y)[0];
-        if (!target) return;
+        if (this.time.now < (this.readyAt.get(WeaponType.GUN) ?? 0)) return;
+        const { x, y } = this.playerBase;
+        const target = hostileThreatsNear(this.threats, x, y)[0];
+        if (!target || Math.hypot(target.x - x, target.y - y) > config.range) return;
 
-        this.lastFired = this.time.now;
+        this.readyAt.set(WeaponType.GUN, this.time.now + config.reloadTime);
         this.combatSystem.recordWeaponFire(WeaponType.GUN);
         this.fireGun(target.x, target.y, config);
         this.updateHUD();

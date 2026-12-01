@@ -2,6 +2,7 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { Quaternion, Euler, Vector3 } from "three";
 import {
   TABLE,
+  LAUNCH_POST,
   APPROPRIATIONS_LAYOUT,
   type BoardLayout,
   FLIPPERS,
@@ -12,7 +13,7 @@ import {
 
 export type Side = "left" | "right";
 export type PhysicsEvent = {
-  type: "hit" | "drain" | "ramp" | "launch" | "save" | "unstuck" | "teleport";
+  type: "hit" | "drain" | "ramp" | "launch" | "save" | "unstuck" | "teleport" | "kickback" | "skill-shot";
   id: string;
 };
 const tilt = new Quaternion().setFromEuler(new Euler(TABLE.tilt, 0, 0));
@@ -36,6 +37,16 @@ export class PinballPhysics {
   private events: PhysicsEvent[] = [];
   private cooldown = new Map<string, number>();
   private time = 0;
+  private readonly launchPost: RAPIER.Collider;
+  private kickSide = -1;
+  get launchPostRaised() { return this.launchPost.isEnabled(); }
+  private readonly occupiedDrops = new Set<string>();
+  private openingShotArmed = false;
+  private reachedFlippers = false;
+  get skillTarget() {
+    if (!this.openingShotArmed) return undefined;
+    return { appropriations: "drop-bid", audit_chamber: "drop-review", supplemental_stadium: "drop-approve" }[this.layout.id];
+  }
   private launchedAt = 0;
   private rampArmed = false;
   private lastMotionAt = 0;
@@ -50,6 +61,11 @@ export class PinballPhysics {
     this.world.maxCcdSubsteps = 4;
     const structure = this.world.createRigidBody(
       RAPIER.RigidBodyDesc.fixed().setRotation(tilt),
+    );
+    this.launchPost = this.world.createCollider(
+      RAPIER.ColliderDesc.cylinder(LAUNCH_POST.height / 2, LAUNCH_POST.radius)
+        .setTranslation(...LAUNCH_POST.position),
+      structure,
     );
     for (const part of layout.parts) {
       // The lower approval bank is a through-target: it emits from proximity
@@ -159,6 +175,10 @@ export class PinballPhysics {
     return new Vector3(v.x, v.y, v.z).applyQuaternion(inverse);
   }
   setBall(position: Point, velocity: Point = [0, 0, 0]) {
+    this.occupiedDrops.clear();
+    this.openingShotArmed = false;
+    this.reachedFlippers = false;
+    this.launchPost.setEnabled(false);
     this.ball.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
     this.ball.setTranslation(worldPoint(position), true);
     this.ball.setLinvel(worldPoint(velocity), true);
@@ -173,13 +193,15 @@ export class PinballPhysics {
     this.state = "ready";
     this.rampArmed = false;
   }
-  launch(power = 0.7) {
+  launch(power = 0.7, allowSkillShot = true) {
     if (this.state !== "ready") return false;
     this.setBall(TABLE.spawn, [
       0,
       0,
       -(2.6 + Math.max(0, Math.min(1, power)) * 1.1),
     ]);
+    this.openingShotArmed = allowSkillShot;
+    this.launchPost.setEnabled(true);
     this.launchedAt = this.time;
     this.events.push({ type: "launch", id: "plunger" });
     return true;
@@ -226,6 +248,15 @@ export class PinballPhysics {
     this.world.step(this.queue);
     this.queue.drainCollisionEvents((a, b, started) => {
       if (!started || this.state !== "playing") return;
+      if (a === this.launchPost.handle || b === this.launchPost.handle) {
+        if (this.launchPostRaised) {
+          this.launchPost.setEnabled(false);
+          this.ball.setLinvel(worldPoint([this.kickSide * 0.23, 0.07, -0.58]), true);
+          this.kickSide *= -1;
+          this.events.push({ type: "kickback", id: "launch-post" });
+        }
+        return;
+      }
       const part = this.colliderIds.get(a) ?? this.colliderIds.get(b);
       if (!part || !["bumper", "target", "sensor", "sling"].includes(part.role)) return;
       const portal = this.layout.teleporters.find((entry) => entry.id === part.id);
@@ -278,11 +309,18 @@ export class PinballPhysics {
     });
     if (this.state !== "playing") return;
     const p = this.ballPosition;
+    if (Math.abs(p.x) < 0.16 && p.z > 0.36 && p.y < 0.05) this.reachedFlippers = true;
     for (const feature of this.layout.featureTargets) {
       if (feature.kind !== "drop") continue;
-      if (p.distanceTo(new Vector3(feature.x, 0.02, feature.z)) < 0.032 && (this.cooldown.get(feature.id) ?? -1) <= this.time) {
-        this.cooldown.set(feature.id, this.time + 0.28);
+      const distance = Math.hypot(p.x - feature.x, p.y - 0.02, p.z - feature.z);
+      if (distance > 0.036) this.occupiedDrops.delete(feature.id);
+      if (distance < 0.032 && !this.occupiedDrops.has(feature.id)) {
+        this.occupiedDrops.add(feature.id);
         this.events.push({ type: "hit", id: feature.id });
+        if (this.openingShotArmed && this.reachedFlippers && this.velocity.z < -0.1) {
+          if (feature.id === this.skillTarget) this.events.push({ type: "skill-shot", id: feature.id });
+          this.openingShotArmed = false;
+        }
       }
     }
     if (p.x < -0.15 && p.z < -0.02 && p.z > -0.18 && p.y > 0.026)
@@ -300,8 +338,8 @@ export class PinballPhysics {
         true,
       );
     if (p.x > 0.232 && p.z < 0.27 && p.z > -0.38 && v.z > 0) {
-      this.ball.setTranslation({ x: 0.205, y: p.y, z: p.z }, true);
-      this.ball.setLinvel({ x: -0.35, y: Math.max(v.y, 0.02), z: -0.65 }, true);
+      this.ball.setTranslation(worldPoint([0.205, p.y, p.z]), true);
+      this.ball.setLinvel(worldPoint([-0.35, Math.max(this.velocity.y, 0.02), -0.65]), true);
       this.lastMotionAt = this.time;
     }
     if (this.time - this.lastMotionAt > 2.4 && p.z < 0.58) {

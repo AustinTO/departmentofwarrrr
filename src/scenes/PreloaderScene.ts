@@ -79,7 +79,7 @@ export class PreloaderScene extends Phaser.Scene {
 
     private loadAllAssets() {
         // === SCENE BACKGROUNDS ===
-        this.load.image('combat_bg', 'assets/combat_bg.png');
+        this.load.image('combat_bg', 'assets/battle/carrier.webp');
         this.load.image('doctrine_bg', 'assets/doctrine_bg.png');
         this.load.image('mansion_bg', 'assets/mansion_bg.png');
         this.load.image('procurement_bg', 'assets/procurement_bg.png');
@@ -154,9 +154,12 @@ export class PreloaderScene extends Phaser.Scene {
         this.load.image('proj_railgun_slug', 'assets/weapons/railgun_slug.png');
         this.load.image('proj_seeker_drone', 'assets/weapons/seeker_drone.png');
 
-        this.load.image('scenario_desert', 'assets/scenarios/theater_desert.png');
-        this.load.image('scenario_island', 'assets/scenarios/theater_island.png');
-        this.load.image('scenario_homeland', 'assets/scenarios/theater_homeland.png');
+        for (const theater of ['arctic', 'desert', 'island', 'homeland']) {
+            this.load.image(`scenario_${theater}`, `assets/battle/${theater}.webp`);
+        }
+        for (const contact of ['heavy', 'scout', 'decoy', 'anomaly', 'missile', 'courier']) {
+            this.load.image(`contact_${contact}`, `assets/battle/${contact}.webp`);
+        }
         this.load.image('base_carrier', 'assets/bases/carrier.png');
         this.load.image('base_desert', 'assets/bases/desert.png');
         this.load.image('base_island', 'assets/bases/island.png');

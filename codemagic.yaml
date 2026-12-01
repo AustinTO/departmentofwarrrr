@@ -1,0 +1,50 @@
+workflows:
+  android-release:
+    name: Android Play release bundle
+    instance_type: mac_mini_m2
+    environment:
+      node: 22.22.0
+      java: 17
+      android_signing:
+        - departmentofwarrr-upload
+    scripts:
+      - name: Install locked dependencies
+        script: |
+          corepack enable
+          pnpm install --frozen-lockfile
+      - name: Install Android SDK platform
+        script: sdkmanager "platforms;android-36"
+      - name: Build and verify signed Android App Bundle
+        script: pnpm run release:android
+    artifacts:
+      - android/app/build/outputs/bundle/release/app-release.aab
+
+  ios-release:
+    name: iOS App Store archive
+    instance_type: mac_mini_m2
+    environment:
+      xcode: "26.1"
+      node: 22.22.0
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.departmentofwarrr
+    scripts:
+      - name: Install locked dependencies
+        script: |
+          corepack enable
+          pnpm install --frozen-lockfile
+      - name: Build and sync the Capacitor app
+        script: |
+          pnpm run build
+          pnpm exec cap sync ios
+      - name: Set release build number
+        script: |
+          cd ios/App
+          agvtool new-version -all "${PROJECT_BUILD_NUMBER:?Missing Codemagic build number}"
+      - name: Apply App Store signing profiles
+        script: xcode-project use-profiles --project ios/App/App.xcodeproj --archive-method app-store
+      - name: Archive and export signed IPA
+        script: xcode-project build-ipa --workspace ios/App/App.xcworkspace --scheme App
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
