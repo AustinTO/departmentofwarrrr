@@ -1,3 +1,4 @@
+import { loadScores } from '../game/ScoreStore';
 import * as Phaser from 'phaser';
 import { currentRun } from '../state/RunState';
 import { audioManager } from '../managers/AudioManager';
@@ -139,16 +140,7 @@ export class LeaderboardScene extends Phaser.Scene {
     }
 
     private getScores(): Array<{ fiscalYear: number; mansions: number; burn: number }> {
-        const saved = localStorage.getItem('warrr_leaderboard_v1');
-        if (saved) {
-            try {
-                const scores = JSON.parse(saved);
-                return Array.isArray(scores) ? scores : [];
-            } catch {
-                localStorage.removeItem('warrr_leaderboard_v1');
-            }
-        }
-        return [];
+        return loadScores(localStorage);
     }
 
     private formatCurrency(value: number): string {

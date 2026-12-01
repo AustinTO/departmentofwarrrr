@@ -1,3 +1,4 @@
+import { weaponForShot } from "./ShotRewards";
 import * as THREE from "three";
 import { PinballPhysics, type Side } from "./PinballPhysics";
 import { TableView } from "./TableView";
@@ -500,15 +501,12 @@ export class Procurement3DGame {
     }, 1650);
   }
   private weaponForFeature(id: string, isRamp: boolean): WeaponType {
-    const unlocked = currentRun.availableWeapons();
-    const pick = (...candidates: WeaponType[]) =>
-      candidates.find((w) => unlocked.includes(w)) ?? WeaponType.INTERCEPTOR;
-    if (isRamp) return pick(WeaponType.INTERCEPTOR_BLOCK_II, WeaponType.INTERCEPTOR);
-    if (id === "black-budget" || id === "classified") return pick(WeaponType.RAILGUN, WeaponType.INTERCEPTOR_BLOCK_II, WeaponType.INTERCEPTOR);
-    if (id === "budget-printer") return pick(WeaponType.HYDRA, WeaponType.INTERCEPTOR_BLOCK_II, WeaponType.INTERCEPTOR);
-    if (id === "war-chest-left" || id === "war-chest-right") return pick(WeaponType.SEEKER, WeaponType.HYDRA, WeaponType.INTERCEPTOR_BLOCK_II);
-    if (id === "contract-award") return pick(WeaponType.INTERCEPTOR_BLOCK_II, WeaponType.INTERCEPTOR);
-    return WeaponType.INTERCEPTOR;
+    const preferred = weaponForShot(id, isRamp);
+    const available = currentRun.availableWeapons();
+    if (available.includes(preferred)) return preferred;
+    return available.includes(WeaponType.INTERCEPTOR_BLOCK_II)
+      ? WeaponType.INTERCEPTOR_BLOCK_II
+      : WeaponType.INTERCEPTOR;
   }
   private processEvents() {
     for (const e of this.physics!.drainEvents()) {

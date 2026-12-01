@@ -313,12 +313,15 @@ export class TableView {
   }
   private decorate() {
     const texture = paintTexture(1024, 2048, (c) => {
-      c.fillStyle = "#073d2c";
-      c.fillRect(0, 0, 1024, 2048);
+      const palette = {
+        appropriations: ["#063727", "#0b543b", "#063527"],
+        audit_chamber: ["#15182f", "#35285a", "#12152b"],
+        supplemental_stadium: ["#4a1837", "#204968", "#291a45"],
+      }[this.layout.id];
       const gradient = c.createLinearGradient(0, 0, 1024, 2048);
-      gradient.addColorStop(0, "#063727");
-      gradient.addColorStop(0.55, "#0b543b");
-      gradient.addColorStop(1, "#063527");
+      gradient.addColorStop(0, palette[0]);
+      gradient.addColorStop(0.55, palette[1]);
+      gradient.addColorStop(1, palette[2]);
       c.fillStyle = gradient;
       c.fillRect(0, 0, 1024, 2048);
       // Deterministic fine enamel grain recalls the painted green original.
@@ -404,15 +407,17 @@ export class TableView {
       roughness: 0.68,
       metalness: 0.08,
     });
-    new THREE.TextureLoader().load(
-      "/assets/pinball/procurement-corruption-playfield.png",
-      (paintedSkin) => {
-        paintedSkin.colorSpace = THREE.SRGBColorSpace;
-        paintedSkin.anisotropy = 4;
-        fieldMaterial.map = paintedSkin;
-        fieldMaterial.needsUpdate = true;
-      },
-    );
+    if (this.layout.id === "appropriations") {
+      new THREE.TextureLoader().load(
+        `${import.meta.env.BASE_URL}assets/pinball/procurement-corruption-playfield.png`,
+        (paintedSkin) => {
+          paintedSkin.colorSpace = THREE.SRGBColorSpace;
+          paintedSkin.anisotropy = 4;
+          fieldMaterial.map = paintedSkin;
+          fieldMaterial.needsUpdate = true;
+        },
+      );
+    }
     const field = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 1.2), fieldMaterial);
     field.rotation.x = -Math.PI / 2;
     field.position.y = 0.0007;

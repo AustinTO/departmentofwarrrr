@@ -1,3 +1,4 @@
+import { loadScores, SCORE_KEY } from '../game/ScoreStore';
 import * as Phaser from 'phaser';
 import { WeaponType, ThreatType, WEAPON_CONFIGS, THREAT_CONFIGS } from '../game/config';
 import type { ThreatConfig } from '../game/config';
@@ -468,15 +469,14 @@ export class CombatScene extends Phaser.Scene {
         });
     }
 
-    private recordLeaderboardSnapshot() {
+    private recordLeaderboardSnapshot(burn = currentRun.taxpayerBurn) {
         try {
-            const raw = localStorage.getItem('warrr_leaderboard_v1');
-            const scores: Array<{ seed?: number; fiscalYear: number; mansions: number; burn: number }> = raw ? JSON.parse(raw) : [];
+            const scores = loadScores(localStorage);
             const entry = {
                 seed: currentRun.campaignSeed,
                 fiscalYear: currentRun.currentFY,
                 mansions: currentRun.mansionsBuilt,
-                burn: Math.round(currentRun.taxpayerBurn)
+                burn: Math.round(burn)
             };
             const existingIdx = scores.findIndex((s) => s.seed === currentRun.campaignSeed);
             if (existingIdx >= 0) {
@@ -485,7 +485,7 @@ export class CombatScene extends Phaser.Scene {
                 scores.push(entry);
             }
             scores.sort((a, b) => b.burn - a.burn);
-            localStorage.setItem('warrr_leaderboard_v1', JSON.stringify(scores.slice(0, 10)));
+            localStorage.setItem(SCORE_KEY, JSON.stringify(scores.slice(0, 10)));
         } catch {
             // Storage unavailable — skip silently.
         }
@@ -1620,23 +1620,18 @@ export class CombatScene extends Phaser.Scene {
     }
 
     private gameOver() {
+        if (this.isFinishingWave) return;
+        this.isFinishingWave = true;
+        this.paused = true;
         this.sound.stopAll();
-        this.scene.pause();
+        this.spawnTimer?.remove();
+        this.waveTimer?.remove();
+        this.physics.world.pause();
         const { width, height } = this.scale;
         const stats = this.combatSystem.getStats();
+        this.recordLeaderboardSnapshot(currentRun.taxpayerBurn + stats.taxpayerBurn);
 
-        // Save score
-        const scores = JSON.parse(localStorage.getItem('warrr_leaderboard_v1') || '[]');
-        const newScore = {
-            fiscalYear: currentRun.currentFY,
-            mansions: currentRun.mansionsBuilt,
-            burn: currentRun.taxpayerBurn + stats.taxpayerBurn
-        };
-        scores.push(newScore);
-        scores.sort((a: any, b: any) => b.burn - a.burn);
-        localStorage.setItem('warrr_leaderboard_v1', JSON.stringify(scores.slice(0, 10)));
-
-        this.add.rectangle(0, 0, width, height, 0x000000, 0.8).setOrigin(0);
+        this.add.rectangle(0, 0, width, height, 0x000000, 0.85).setOrigin(0).setDepth(3000).setInteractive();
         
         const displayStats = [
             'NATIONAL SECURITY FAILURE',
@@ -1653,7 +1648,8 @@ export class CombatScene extends Phaser.Scene {
             color: '#ff0000',
             align: 'center',
             fontStyle: 'bold'
-        }).setOrigin(0.5).setInteractive().on('pointerdown', () => {
+        }).setOrigin(0.5).setDepth(3001).setInteractive().once('pointerdown', () => {
+            this.physics.world.resume();
             this.scene.start('LeaderboardScene');
         });
     }
