@@ -20,8 +20,10 @@ workflows:
       - android/app/build/outputs/bundle/release/app-release.aab
 
   ios-release:
-    name: iOS App Store archive
+    name: iOS TestFlight upload
     instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: codemagic
     environment:
       xcode: "26.1"
       node: 22.22.0
@@ -48,3 +50,6 @@ workflows:
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
