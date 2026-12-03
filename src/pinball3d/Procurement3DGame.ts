@@ -340,6 +340,7 @@ export class Procurement3DGame {
       this.renderer.renderLists.dispose();
       previousView.dispose();
       this.renderBoardLabel();
+      this.resize();
       this.refresh();
     } catch {
       if (token === this.boardSwitchToken && currentRun.selectedBoard === id) {
@@ -824,6 +825,7 @@ export class Procurement3DGame {
   private resize = () => {
     if (!this.renderer || !this.view) return;
     const { width, height } = this.viewport.getBoundingClientRect();
+    if (width <= 0 || height <= 0) return;
     this.renderer.setSize(width, height, false);
     this.view.resize(width, height);
   };
