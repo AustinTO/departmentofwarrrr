@@ -12,6 +12,7 @@ import {
   type Part,
 } from "./table";
 import type { PinballPhysics, Side } from "./PinballPhysics";
+import { fitPlayfieldCamera } from "./playfieldCamera";
 
 function hull(vertices: number[]) {
   const points: THREE.Vector3[] = [];
@@ -986,6 +987,7 @@ export class TableView {
   }
   plungerScreen(width: number, height: number) {
     this.table.updateMatrixWorld(true);
+    this.camera.updateMatrixWorld(true);
     const p = this.plunger
       .getWorldPosition(new THREE.Vector3())
       .project(this.camera);
@@ -1081,23 +1083,15 @@ export class TableView {
     }
   }
   resize(width: number, height: number) {
-    // Frame the playing surface and plunger. Cabinet decoration can extend past the view.
-    const aspect = width / height;
-    this.camera.aspect = aspect;
+    if (width <= 0 || height <= 0) return;
+    const portrait = width <= 640 && height > width;
+    // A steeper playing angle makes the long board read like a full-size
+    // mobile pinball table instead of a small perspective cabinet.
+    this.playCameraPosition.set(0, portrait ? 2.36 : 2.15, portrait ? 0.40 : 1.06);
+    this.playCameraTarget.set(0, 0.025, 0.015);
     this.camera.position.copy(this.playCameraPosition);
     this.camera.lookAt(this.playCameraTarget);
-    this.camera.updateMatrixWorld(true);
-    let halfFovTangent = 0;
-    for (const x of [-TABLE.width / 2 - 0.018, TABLE.width / 2 + 0.018]) {
-      for (const y of [-0.07, 0.12]) {
-        for (const z of [-TABLE.length / 2 - 0.035, TABLE.length / 2 + 0.035]) {
-          const corner = new THREE.Vector3(x, y, z).applyMatrix4(this.camera.matrixWorldInverse);
-          halfFovTangent = Math.max(halfFovTangent, Math.abs(corner.x) / (-corner.z * aspect), Math.abs(corner.y) / -corner.z);
-        }
-      }
-    }
-    this.camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(halfFovTangent * 1.025));
-    this.camera.updateProjectionMatrix();
+    fitPlayfieldCamera(this.camera, width, height);
   }
   debug(physics: PinballPhysics, show: boolean) {
     if (this.debugLines) {
