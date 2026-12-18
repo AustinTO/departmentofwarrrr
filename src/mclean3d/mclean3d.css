@@ -1,0 +1,472 @@
+.mclean-3d-root {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  justify-content: center;
+  background: #061810;
+  color: #edf7f0;
+  font-family: system-ui, -apple-system, sans-serif;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.mclean-3d-root * {
+  box-sizing: border-box;
+}
+
+.mclean-shell {
+  position: relative;
+  width: min(100%, 720px);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: #081e15;
+  box-shadow: 0 0 60px rgba(0, 0, 0, 0.65);
+}
+
+.mclean-hud {
+  flex-shrink: 0;
+  padding: max(8px, env(safe-area-inset-top)) 12px 8px;
+  background: linear-gradient(160deg, #0b291d, #061811);
+  border-bottom: 1px solid #d8bd6c88;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  z-index: 5;
+}
+
+.mclean-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mclean-title-row h1 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: 0.06em;
+  color: #fff2c4;
+}
+
+.mclean-stage-subtitle {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: #a8dfbd;
+}
+
+.mclean-tier-pill {
+  flex-shrink: 0;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #234f38;
+  border: 1px solid #ffd166;
+  color: #ffd166;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.mclean-metrics {
+  display: grid;
+  grid-template-columns: 1fr 0.9fr 1.25fr;
+  gap: 6px;
+  padding: 4px 0 2px;
+}
+
+.mclean-metrics > div {
+  background: rgba(16, 46, 33, 0.78);
+  border: 1px solid rgba(130, 196, 152, 0.25);
+  border-radius: 6px;
+  padding: 4px 7px;
+}
+
+.mclean-metrics span {
+  display: block;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: #9ec8b2;
+}
+
+.mclean-metrics strong {
+  display: block;
+  font-size: 12px;
+  color: #ffe394;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mclean-heat-row,
+.mclean-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.mclean-heat-row span {
+  color: #ffdd9e;
+  white-space: nowrap;
+}
+
+.mclean-progress-row span {
+  color: #b7e6c9;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mclean-heat-track,
+.mclean-progress-track {
+  height: 7px;
+  border-radius: 999px;
+  background: #0d2b1f;
+  border: 1px solid #3f6e56;
+  overflow: hidden;
+}
+
+.mclean-heat-track {
+  flex: 1;
+}
+
+.mclean-progress-track {
+  width: 96px;
+  flex-shrink: 0;
+}
+
+.mclean-heat-fill,
+.mclean-progress-fill {
+  height: 100%;
+  width: 0%;
+  transition: width 240ms ease;
+}
+
+.mclean-heat-fill[data-level="low"] { background: #5be399; }
+.mclean-heat-fill[data-level="med"] { background: #ffb84d; }
+.mclean-heat-fill[data-level="high"] { background: #ff6b4a; }
+.mclean-heat-fill[data-level="scandal"] { background: #ff2e4d; }
+.mclean-progress-fill { background: linear-gradient(90deg, #62e39a, #ffd666); }
+
+.mclean-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: #1b465e;
+}
+
+.mclean-viewport canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  box-shadow: none;
+  touch-action: none;
+  cursor: grab;
+}
+
+.mclean-viewport canvas:active {
+  cursor: grabbing;
+}
+
+.mclean-optics-banner {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: rgba(7, 25, 19, 0.78);
+  border: 1px solid rgba(216, 189, 108, 0.55);
+  color: #f4ebc9;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: center;
+  pointer-events: none;
+  backdrop-filter: blur(4px);
+}
+
+.mclean-optics-banner[data-status="scandal"],
+.mclean-optics-banner[data-status="ig-subpoena"] {
+  background: rgba(76, 14, 18, 0.85);
+  border-color: #ff7a6b;
+  color: #ffe3d9;
+}
+
+.mclean-cam-controls {
+  position: absolute;
+  right: 10px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 4;
+}
+
+.mclean-cam-controls button {
+  min-width: 44px;
+  min-height: 38px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid #88bfa2;
+  background: rgba(8, 28, 20, 0.84);
+  color: #e9faef;
+  font: 700 12px system-ui, sans-serif;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+}
+
+.mclean-cam-controls button[aria-pressed="true"] {
+  border-color: #ffd166;
+  background: #2b4a26;
+  color: #ffd166;
+}
+
+.mclean-toast {
+  position: absolute;
+  left: 12px;
+  right: 64px;
+  bottom: 14px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(7, 28, 19, 0.94);
+  border: 1px solid #a8ff93;
+  color: #d9ffe0;
+  font-size: 12px;
+  font-weight: 700;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.mclean-toast[hidden] {
+  display: none;
+}
+
+.mclean-dock {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.2fr;
+  gap: 8px;
+  padding: 8px 10px max(8px, env(safe-area-inset-bottom));
+  background: #071b13;
+  border-top: 1px solid #59856c;
+  z-index: 5;
+}
+
+.mclean-btn {
+  min-height: 46px;
+  border-radius: 8px;
+  border: 2px solid #75b592;
+  background: #143627;
+  color: #ffffff;
+  font: 800 12px system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  padding: 6px 8px;
+}
+
+.mclean-btn--pr {
+  background: #3d2c12;
+  border-color: #ffd166;
+  color: #ffebb0;
+}
+
+.mclean-btn--inspect {
+  background: #113c4b;
+  border-color: #7df4ff;
+  color: #dffaff;
+}
+
+.mclean-btn--next {
+  background: #0c7842;
+  border-color: #a8ff93;
+  color: #ffffff;
+}
+
+.mclean-sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(3, 12, 8, 0.65);
+  z-index: 20;
+}
+
+.mclean-sheet-backdrop[hidden],
+.mclean-sheet[hidden] {
+  display: none;
+}
+
+.mclean-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 78%;
+  overflow-y: auto;
+  z-index: 25;
+  padding: 14px 14px max(16px, env(safe-area-inset-bottom));
+  background: linear-gradient(175deg, #0d2a1e, #071911);
+  border-top: 2px solid #d8bd6c;
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.72);
+  touch-action: pan-y;
+}
+
+.sheet-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.sheet-kicker {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #a8ff93;
+}
+
+.sheet-header h2 {
+  margin: 2px 0;
+  font-size: 20px;
+  color: #ffd666;
+}
+
+.sheet-sub {
+  margin: 0;
+  font-size: 12px;
+  color: #cde8d7;
+}
+
+.sheet-close {
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 8px;
+  border: 1px solid #6e9e84;
+  background: #143627;
+  color: #ffffff;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.sheet-toolbar {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0 8px;
+}
+
+.sheet-toolbar button {
+  flex: 1;
+  min-height: 38px;
+  border-radius: 7px;
+  border: 1px solid #7df4ff;
+  background: #133c4a;
+  color: #e6fbff;
+  font: 700 12px system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.sheet-slush {
+  margin: 6px 0 10px;
+  font-size: 12px;
+  color: #c8e3d2;
+}
+
+.sheet-slush strong {
+  color: #ffd666;
+}
+
+.dossier-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dossier-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 10px;
+  background: rgba(16, 44, 32, 0.92);
+  border: 1px solid #447059;
+}
+
+.dossier-row.is-owned {
+  border-color: #a8ff93;
+  background: rgba(20, 62, 42, 0.92);
+}
+
+.dossier-row-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.dossier-row-info strong {
+  display: block;
+  font-size: 13px;
+  color: #ffffff;
+}
+
+.dossier-tags {
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffd666;
+  margin: 2px 0;
+}
+
+.dossier-row-info p {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: #c7e0d1;
+}
+
+.dossier-buy {
+  flex-shrink: 0;
+  min-width: 96px;
+  min-height: 46px;
+  border-radius: 8px;
+  border: 1px solid #a8ff93;
+  background: #0b7a42;
+  color: #ffffff;
+  font: 800 11px/1.25 system-ui, sans-serif;
+  cursor: pointer;
+  padding: 6px 8px;
+}
+
+.dossier-buy--pr {
+  background: #875c12;
+  border-color: #ffe48f;
+}
+
+.dossier-buy:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
+.ribbon-quote {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-left: 3px solid #ffd666;
+  background: rgba(18, 48, 34, 0.85);
+  color: #ffe8a3;
+  font-style: italic;
+  font-size: 13px;
+}
+
+.ribbon-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.ribbon-actions button {
+  flex: 1;
+}
